@@ -1,0 +1,452 @@
+/**
+ * REPODI — jembatan data (API) antara web di GitHub Pages dan Google Sheet.
+ * Made by M Versions.
+ *
+ * Cara pakai singkat:
+ * 1. Jalankan fungsi setup() sekali dari editor (pilih "setup" lalu klik Run).
+ * 2. Ganti password admin di Project Settings > Script properties (ADMIN_PASSWORD).
+ * 3. Deploy > New deployment > Web app: Execute as "Me", Who has access "Anyone".
+ * 4. Salin URL web app ke file assets/config.js di GitHub.
+ */
+
+var TZ = 'Asia/Jakarta';
+var PRODI = ['PAI', 'TPEN', 'PFisika'];
+
+var SHEETS = {
+  Dosen: ['id', 'nama', 'nip', 'prodi', 'mk', 'diubah'],
+  Orang: ['id', 'email', 'gelarDepan', 'nama', 'gelarBelakang', 'nik', 'nipNidn', 'institusi', 'jabatan',
+          'bidang', 'wa', 'cv', 'bank', 'rekening', 'namaRekening', 'status', 'catatan', 'dibuat', 'diubah'],
+  Kegiatan: ['id', 'judul', 'prodi', 'tanggal', 'jamBuka', 'jamTutup', 'tempat', 'pendaftaran', 'dibuat'],
+  Keterlibatan: ['id', 'kegiatanId', 'tipe', 'refId', 'peran'],
+  Presensi: ['id', 'kegiatanId', 'waktu', 'nama', 'email', 'wa', 'status', 'nim', 'prodi', 'instansi'],
+  Tutor: ['id', 'masa', 'prodi', 'jumlah', 'diubah'],
+  Log: ['waktu', 'tabel', 'dataId', 'aksi', 'detail', 'oleh']
+};
+
+/* ===================== SETUP ===================== */
+
+function setup() {
+  var ss = db_();
+  Object.keys(SHEETS).forEach(function (name) {
+    var sh = ss.getSheetByName(name) || ss.insertSheet(name);
+    var head = SHEETS[name];
+    sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#E1F1E8');
+    sh.setFrozenRows(1);
+    // semua kolom teks biasa, supaya NIK, NIP, rekening, tanggal tidak berubah format
+    sh.getRange(1, 1, sh.getMaxRows(), head.length).setNumberFormat('@');
+  });
+  var s1 = ss.getSheetByName('Sheet1') || ss.getSheetByName('Lembar1');
+  if (s1 && s1.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(s1);
+
+  var props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('ADMIN_PASSWORD')) props.setProperty('ADMIN_PASSWORD', 'repodi2026');
+  Logger.log('Setup selesai. Database: ' + ss.getUrl());
+  Logger.log('Password admin awal: repodi2026 (ganti di Project Settings > Script properties).');
+}
+
+function db_() {
+  var ss = null;
+  try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+  if (ss) return ss;
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('SHEET_ID');
+  if (id) return SpreadsheetApp.openById(id);
+  ss = SpreadsheetApp.create('Repodi — Database');
+  props.setProperty('SHEET_ID', ss.getId());
+  return ss;
+}
+
+/* ===================== HTTP ===================== */
+
+function doGet(e) {
+  var p = (e && e.parameter) || {};
+  if (!p.action) return out_({ ok: true, app: 'Repodi API' });
+  return out_(route_(p));
+}
+
+function doPost(e) {
+  var body = {};
+  try { body = JSON.parse(e.postData.contents || '{}'); } catch (err) { return out_({ ok: false, error: 'Format data tidak valid.' }); }
+  return out_(route_(body));
+}
+
+function out_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+var PUBLIC = {
+  kegiatanPublik: kegiatanPublik_,
+  presensi: kirimPresensi_,
+  cekEmail: cekEmail_,
+  kirimOrang: kirimOrang_,
+  login: login_
+};
+
+var ADMIN = {
+  dashboard: dashboard_,
+  dosenList: function () { return { ok: true, data: rows_('Dosen') }; },
+  dosenSave: dosenSave_,
+  dosenHapus: function (p) { return hapus_('Dosen', p.id); },
+  orangList: orangList_,
+  orangVerif: orangVerif_,
+  kegiatanList: function () { return { ok: true, data: kegiatanDenganJumlah_() }; },
+  kegiatanSave: kegiatanSave_,
+  kegiatanHapus: kegiatanHapus_,
+  kegiatanDetail: kegiatanDetail_,
+  libatSave: libatSave_,
+  libatHapus: function (p) { return hapus_('Keterlibatan', p.id); },
+  presensiList: function (p) { return { ok: true, data: rows_('Presensi').filter(function (r) { return r.kegiatanId === p.kegiatanId; }) }; },
+  tutorSave: tutorSave_,
+  logList: function () { return { ok: true, data: rows_('Log').slice(-200).reverse() }; },
+  gantiPassword: gantiPassword_
+};
+
+function route_(p) {
+  try {
+    var a = p.action;
+    if (PUBLIC[a]) return PUBLIC[a](p);
+    if (ADMIN[a]) {
+      if (!cekToken_(p.token)) return { ok: false, error: 'Sesi habis, silakan login lagi.', auth: false };
+      return ADMIN[a](p);
+    }
+    return { ok: false, error: 'Aksi tidak dikenal.' };
+  } catch (err) {
+    return { ok: false, error: 'Terjadi kesalahan: ' + err.message };
+  }
+}
+
+/* ===================== AUTH ===================== */
+
+function login_(p) {
+  var pass = PropertiesService.getScriptProperties().getProperty('ADMIN_PASSWORD');
+  if (!pass || String(p.password || '') !== pass) {
+    Utilities.sleep(800);
+    return { ok: false, error: 'Password salah.' };
+  }
+  var token = Utilities.getUuid();
+  CacheService.getScriptCache().put('tok_' + token, '1', 21600); // 6 jam
+  return { ok: true, token: token };
+}
+
+function cekToken_(t) {
+  return !!t && CacheService.getScriptCache().get('tok_' + t) === '1';
+}
+
+function gantiPassword_(p) {
+  var baru = String(p.baru || '');
+  if (baru.length < 8) return { ok: false, error: 'Password baru minimal 8 karakter.' };
+  PropertiesService.getScriptProperties().setProperty('ADMIN_PASSWORD', baru);
+  return { ok: true };
+}
+
+/* ===================== HELPER DATA ===================== */
+
+function sheet_(name) { return db_().getSheetByName(name); }
+
+function rows_(name) {
+  var sh = sheet_(name);
+  var head = SHEETS[name];
+  var n = sh.getLastRow();
+  if (n < 2) return [];
+  var vals = sh.getRange(2, 1, n - 1, head.length).getDisplayValues();
+  return vals.filter(function (r) { return r[0] !== ''; }).map(function (r) {
+    var o = {};
+    head.forEach(function (h, i) { o[h] = r[i]; });
+    return o;
+  });
+}
+
+function findRow_(name, id) {
+  var sh = sheet_(name);
+  var n = sh.getLastRow();
+  if (n < 2) return -1;
+  var ids = sh.getRange(2, 1, n - 1, 1).getDisplayValues();
+  for (var i = 0; i < ids.length; i++) if (ids[i][0] === id) return i + 2;
+  return -1;
+}
+
+function write_(name, obj) {
+  var sh = sheet_(name);
+  var head = SHEETS[name];
+  var row = head.map(function (h) { return obj[h] == null ? '' : String(obj[h]); });
+  var at = obj.id ? findRow_(name, obj.id) : -1;
+  if (at > 0) sh.getRange(at, 1, 1, head.length).setValues([row]);
+  else sh.appendRow(row);
+}
+
+function hapus_(name, id) {
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    var at = findRow_(name, id);
+    if (at > 0) { sheet_(name).deleteRow(at); log_(name, id, 'hapus', ''); }
+    return { ok: true };
+  } finally { lock.releaseLock(); }
+}
+
+function log_(tabel, id, aksi, detail, oleh) {
+  sheet_('Log').appendRow([now_(), tabel, id, aksi, detail || '', oleh || 'admin']);
+}
+
+function now_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'); }
+function newId_(prefix) { return prefix + Utilities.getUuid().slice(0, 8); }
+function clean_(v, max) { return String(v == null ? '' : v).replace(/[\r\n\t]+/g, ' ').trim().slice(0, max || 300); }
+function digits_(v) { return String(v || '').replace(/\D/g, ''); }
+function mask_(v, keep) { v = String(v || ''); keep = keep || 4; return v ? '•••• ' + v.slice(-keep) : ''; }
+function validEmail_(e) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e); }
+
+/* ===================== DOSEN ===================== */
+
+function dosenSave_(p) {
+  var d = p.data || {};
+  var nama = clean_(d.nama, 150);
+  if (!nama) return { ok: false, error: 'Nama dosen wajib diisi.' };
+  if (PRODI.indexOf(d.prodi) < 0) return { ok: false, error: 'Prodi tidak valid.' };
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    var isNew = !d.id;
+    var obj = { id: d.id || newId_('D'), nama: nama, nip: digits_(d.nip).slice(0, 30), prodi: d.prodi, mk: clean_(d.mk, 500), diubah: now_() };
+    write_('Dosen', obj);
+    log_('Dosen', obj.id, isNew ? 'tambah' : 'ubah', nama + ' | MK: ' + obj.mk);
+    return { ok: true, data: obj };
+  } finally { lock.releaseLock(); }
+}
+
+/* ===================== ORANG (PAKAR / NARASUMBER) ===================== */
+
+function cekEmail_(p) {
+  var email = clean_(p.email, 150).toLowerCase();
+  if (!validEmail_(email)) return { ok: false, error: 'Format email tidak valid.' };
+  var o = rows_('Orang').filter(function (r) { return r.email === email; })[0];
+  if (!o) return { ok: true, ada: false };
+  // data sensitif tidak pernah dikirim balik, hanya penanda
+  return { ok: true, ada: true, data: {
+    gelarDepan: o.gelarDepan, nama: o.nama, gelarBelakang: o.gelarBelakang, institusi: o.institusi,
+    jabatan: o.jabatan, bidang: o.bidang, cv: o.cv, bank: o.bank,
+    nikTersimpan: !!o.nik, rekTersimpan: mask_(o.rekening), waTersimpan: mask_(o.wa)
+  } };
+}
+
+function kirimOrang_(p) {
+  var d = p.data || {};
+  var email = clean_(d.email, 150).toLowerCase();
+  if (!validEmail_(email)) return { ok: false, error: 'Format email tidak valid.' };
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    var lama = rows_('Orang').filter(function (r) { return r.email === email; })[0];
+    var nik = digits_(d.nik), rek = digits_(d.rekening), wa = digits_(d.wa);
+    if (lama) { nik = nik || lama.nik; rek = rek || lama.rekening; wa = wa || lama.wa; }
+    var o = {
+      id: lama ? lama.id : newId_('P'), email: email,
+      gelarDepan: clean_(d.gelarDepan, 40), nama: clean_(d.nama, 150), gelarBelakang: clean_(d.gelarBelakang, 60),
+      nik: nik, nipNidn: digits_(d.nipNidn) || (lama ? lama.nipNidn : ''),
+      institusi: clean_(d.institusi, 150), jabatan: clean_(d.jabatan, 80), bidang: clean_(d.bidang, 150),
+      wa: wa, cv: clean_(d.cv, 400), bank: clean_(d.bank, 60), rekening: rek,
+      namaRekening: clean_(d.namaRekening, 150) || (lama ? lama.namaRekening : ''),
+      status: 'Menunggu', catatan: '', dibuat: lama ? lama.dibuat : now_(), diubah: now_()
+    };
+    var wajib = [['nama', 'Nama'], ['nik', 'NIK'], ['institusi', 'Institusi'], ['bidang', 'Bidang keahlian'],
+                 ['wa', 'No. WhatsApp'], ['cv', 'Link CV'], ['bank', 'Bank'], ['rekening', 'No. rekening'], ['namaRekening', 'Nama pemilik rekening']];
+    for (var i = 0; i < wajib.length; i++) if (!o[wajib[i][0]]) return { ok: false, error: wajib[i][1] + ' wajib diisi.' };
+    if (o.nik.length !== 16) return { ok: false, error: 'NIK harus 16 digit angka.' };
+    if (!/^https?:\/\//i.test(o.cv)) return { ok: false, error: 'Link CV harus diawali https://' };
+
+    var catatan = [];
+    if (!lama) catatan.push('Data baru');
+    else {
+      if (lama.rekening !== o.rekening) catatan.push('Ubah rekening: ' + mask_(lama.rekening) + ' → ' + mask_(o.rekening));
+      if (lama.bank !== o.bank) catatan.push('Ubah bank: ' + lama.bank + ' → ' + o.bank);
+      if (lama.nik !== o.nik) catatan.push('Ubah NIK');
+      if (!catatan.length) catatan.push('Perbarui data');
+    }
+    o.catatan = catatan.join('; ');
+    write_('Orang', o);
+    log_('Orang', o.id, lama ? 'ubah (form)' : 'tambah (form)', o.catatan, email);
+    return { ok: true };
+  } finally { lock.releaseLock(); }
+}
+
+function orangList_() {
+  return { ok: true, data: rows_('Orang') };
+}
+
+function orangVerif_(p) {
+  var status = p.status === 'Terverifikasi' ? 'Terverifikasi' : 'Perlu perbaikan';
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    var o = rows_('Orang').filter(function (r) { return r.id === p.id; })[0];
+    if (!o) return { ok: false, error: 'Data tidak ditemukan.' };
+    o.status = status; o.catatan = clean_(p.catatan, 300) || (status === 'Terverifikasi' ? '' : o.catatan); o.diubah = now_();
+    write_('Orang', o);
+    log_('Orang', o.id, 'verifikasi: ' + status, o.catatan);
+    return { ok: true };
+  } finally { lock.releaseLock(); }
+}
+
+/* ===================== KEGIATAN ===================== */
+
+function kegiatanSave_(p) {
+  var d = p.data || {};
+  var judul = clean_(d.judul, 200);
+  if (!judul) return { ok: false, error: 'Judul kegiatan wajib diisi.' };
+  if (PRODI.indexOf(d.prodi) < 0) return { ok: false, error: 'Prodi tidak valid.' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.tanggal || '')) return { ok: false, error: 'Tanggal wajib diisi.' };
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    var lama = d.id ? rows_('Kegiatan').filter(function (r) { return r.id === d.id; })[0] : null;
+    var o = { id: d.id || newId_('K'), judul: judul, prodi: d.prodi, tanggal: d.tanggal,
+              jamBuka: /^\d{2}:\d{2}$/.test(d.jamBuka || '') ? d.jamBuka : '08:00',
+              jamTutup: /^\d{2}:\d{2}$/.test(d.jamTutup || '') ? d.jamTutup : '12:00',
+              tempat: clean_(d.tempat, 100) || 'Zoom', pendaftaran: d.pendaftaran ? 'ya' : '',
+              dibuat: lama ? lama.dibuat : now_() };
+    write_('Kegiatan', o);
+    log_('Kegiatan', o.id, lama ? 'ubah' : 'tambah', judul);
+    return { ok: true, data: o };
+  } finally { lock.releaseLock(); }
+}
+
+function kegiatanHapus_(p) {
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    var at = findRow_('Kegiatan', p.id);
+    if (at > 0) sheet_('Kegiatan').deleteRow(at);
+    var sh = sheet_('Keterlibatan');
+    for (var r = sh.getLastRow(); r >= 2; r--) if (sh.getRange(r, 2).getDisplayValue() === p.id) sh.deleteRow(r);
+    log_('Kegiatan', p.id, 'hapus', '(data presensi tetap disimpan)');
+    return { ok: true };
+  } finally { lock.releaseLock(); }
+}
+
+function statusPresensi_(k) {
+  var t = now_();
+  var buka = k.tanggal + ' ' + (k.jamBuka || '00:00');
+  var tutup = k.tanggal + ' ' + (k.jamTutup || '23:59');
+  if (t < buka) return 'Belum dibuka';
+  if (t > tutup) return 'Ditutup';
+  return 'Dibuka';
+}
+
+function kegiatanDenganJumlah_() {
+  var pres = rows_('Presensi');
+  var lib = rows_('Keterlibatan');
+  return rows_('Kegiatan').map(function (k) {
+    k.jumlahPresensi = pres.filter(function (p) { return p.kegiatanId === k.id; }).length;
+    k.jumlahTerlibat = lib.filter(function (l) { return l.kegiatanId === k.id; }).length;
+    k.statusPresensi = statusPresensi_(k);
+    return k;
+  }).sort(function (a, b) { return a.tanggal < b.tanggal ? 1 : -1; });
+}
+
+function kegiatanDetail_(p) {
+  var k = kegiatanDenganJumlah_().filter(function (r) { return r.id === p.id; })[0];
+  if (!k) return { ok: false, error: 'Kegiatan tidak ditemukan.' };
+  var orang = rows_('Orang'), dosen = rows_('Dosen');
+  var terlibat = rows_('Keterlibatan').filter(function (l) { return l.kegiatanId === k.id; }).map(function (l) {
+    var src = l.tipe === 'dosen' ? dosen : orang;
+    var x = src.filter(function (r) { return r.id === l.refId; })[0] || {};
+    l.nama = l.tipe === 'dosen' ? (x.nama || '(dosen dihapus)') : namaLengkap_(x) || '(data dihapus)';
+    l.data = x;
+    return l;
+  });
+  return { ok: true, data: k, terlibat: terlibat };
+}
+
+function namaLengkap_(o) {
+  if (!o || !o.nama) return '';
+  return [o.gelarDepan, o.nama].filter(String).join(' ') + (o.gelarBelakang ? ', ' + o.gelarBelakang : '');
+}
+
+function libatSave_(p) {
+  var d = p.data || {};
+  if (!d.kegiatanId || !d.refId) return { ok: false, error: 'Data belum lengkap.' };
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    var o = { id: d.id || newId_('L'), kegiatanId: d.kegiatanId, tipe: d.tipe === 'dosen' ? 'dosen' : 'orang', refId: d.refId, peran: clean_(d.peran, 40) || 'Narasumber' };
+    write_('Keterlibatan', o);
+    log_('Keterlibatan', o.id, d.id ? 'ubah peran' : 'tambah', o.kegiatanId + ' / ' + o.peran);
+    return { ok: true, data: o };
+  } finally { lock.releaseLock(); }
+}
+
+/* ===================== PRESENSI (PUBLIK) ===================== */
+
+function kegiatanPublik_(p) {
+  var k = rows_('Kegiatan').filter(function (r) { return r.id === p.id; })[0];
+  if (!k) return { ok: false, error: 'Kegiatan tidak ditemukan. Cek kembali link presensi.' };
+  return { ok: true, data: { judul: k.judul, prodi: k.prodi, tanggal: k.tanggal, jamBuka: k.jamBuka, jamTutup: k.jamTutup, tempat: k.tempat, status: statusPresensi_(k) } };
+}
+
+function kirimPresensi_(p) {
+  var d = p.data || {};
+  var k = rows_('Kegiatan').filter(function (r) { return r.id === d.kegiatanId; })[0];
+  if (!k) return { ok: false, error: 'Kegiatan tidak ditemukan.' };
+  var st = statusPresensi_(k);
+  if (st !== 'Dibuka') return { ok: false, error: st === 'Ditutup' ? 'Presensi sudah ditutup.' : 'Presensi belum dibuka.' };
+  var email = clean_(d.email, 150).toLowerCase();
+  var nama = clean_(d.nama, 150);
+  if (!nama) return { ok: false, error: 'Nama wajib diisi.' };
+  if (!validEmail_(email)) return { ok: false, error: 'Format email tidak valid.' };
+  var status = ['Mahasiswa UT', 'Guru', 'Dosen', 'Umum'].indexOf(d.status) >= 0 ? d.status : '';
+  if (!status) return { ok: false, error: 'Status wajib dipilih.' };
+  if (status === 'Mahasiswa UT' && (!digits_(d.nim) || !clean_(d.prodi))) return { ok: false, error: 'NIM dan prodi wajib diisi untuk mahasiswa UT.' };
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    var ada = rows_('Presensi').filter(function (r) { return r.kegiatanId === k.id && r.email === email; })[0];
+    write_('Presensi', { id: ada ? ada.id : newId_('R'), kegiatanId: k.id, waktu: now_(), nama: nama, email: email,
+      wa: digits_(d.wa).slice(0, 20), status: status, nim: digits_(d.nim).slice(0, 20), prodi: clean_(d.prodi, 80), instansi: clean_(d.instansi, 150) });
+    return { ok: true, ulang: !!ada };
+  } finally { lock.releaseLock(); }
+}
+
+/* ===================== TUTOR ===================== */
+
+function tutorSave_(p) {
+  var masa = clean_(p.masa, 30);
+  if (!masa) return { ok: false, error: 'Masa wajib diisi, misalnya 2026.2.' };
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    var semua = rows_('Tutor');
+    PRODI.forEach(function (pr) {
+      var n = parseInt(digits_((p.data || {})[pr]), 10);
+      if (isNaN(n)) return;
+      var ada = semua.filter(function (r) { return r.masa === masa && r.prodi === pr; })[0];
+      write_('Tutor', { id: ada ? ada.id : newId_('T'), masa: masa, prodi: pr, jumlah: n, diubah: now_() });
+    });
+    log_('Tutor', masa, 'simpan', JSON.stringify(p.data || {}));
+    return { ok: true };
+  } finally { lock.releaseLock(); }
+}
+
+/* ===================== DASHBOARD ===================== */
+
+function dashboard_() {
+  var tutor = rows_('Tutor');
+  var masaList = tutor.map(function (r) { return r.masa; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).sort();
+  var masaNow = masaList[masaList.length - 1] || '';
+  var masaPrev = masaList[masaList.length - 2] || '';
+  var dosen = rows_('Dosen'), orang = rows_('Orang');
+  var keg = kegiatanDenganJumlah_();
+  var lib = rows_('Keterlibatan');
+  var per = {};
+  PRODI.forEach(function (pr) {
+    var t = tutor.filter(function (r) { return r.masa === masaNow && r.prodi === pr; })[0];
+    var tp = tutor.filter(function (r) { return r.masa === masaPrev && r.prodi === pr; })[0];
+    var kegPr = keg.filter(function (k) { return k.prodi === pr; });
+    var idK = kegPr.map(function (k) { return k.id; });
+    var orangPr = lib.filter(function (l) { return idK.indexOf(l.kegiatanId) >= 0 && l.tipe === 'orang'; })
+                     .map(function (l) { return l.refId; }).filter(function (v, i, a) { return a.indexOf(v) === i; });
+    var dosenPr = dosen.filter(function (d) { return d.prodi === pr; });
+    per[pr] = {
+      tutor: t ? Number(t.jumlah) : null, tutorSebelum: tp ? Number(tp.jumlah) : null,
+      dosen: dosenPr.length, mk: dosenPr.reduce(function (s, d) { return s + (d.mk ? d.mk.split(',').filter(function (x) { return x.trim(); }).length : 0); }, 0),
+      pakar: orangPr.length, kegiatan: kegPr.length
+    };
+  });
+  var tutorUpd = tutor.filter(function (r) { return r.masa === masaNow; }).map(function (r) { return r.diubah; }).sort().pop() || '';
+  return { ok: true, data: {
+    masa: masaNow, masaSebelum: masaPrev, tutorDiubah: tutorUpd, prodi: per,
+    totalDosen: dosen.length,
+    pakarVerif: orang.filter(function (o) { return o.status === 'Terverifikasi'; }).length,
+    pakarMenunggu: orang.filter(function (o) { return o.status === 'Menunggu'; }).length,
+    kegiatan: keg.slice(0, 6)
+  } };
+}

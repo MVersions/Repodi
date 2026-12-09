@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Presensi · FKIP Universitas Terbuka</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/form.css">
+</head>
+<body>
+<div class="fpage">
+<div class="fwrap">
+<aside class="fside">
+  <div class="d1"></div><div class="d2"></div>
+  <div class="fs-top">
+    <span class="fk">PRESENSI · FKIP UT</span>
+    <h1 id="judul">Memuat kegiatan…</h1>
+  </div>
+  <div class="info">
+    <div><span class="ib"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span><span><b id="tgl">–</b><small id="jam">–</small></span></div>
+    <div><span class="ib"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 10l9-5 9 5-9 5z"/><path d="M7 12v5c3 2 7 2 10 0v-5"/></svg></span><span><b id="prodi">–</b><small>FKIP Universitas Terbuka</small></span></div>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:12px">
+    <span class="closing" id="tutup"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>–</span></span>
+    <span style="font-size:13px;color:#E6F4EC;line-height:1.55">Isi sekali saja. Nama yang Anda tulis akan dipakai apa adanya di sertifikat.</span>
+  </div>
+</aside>
+
+<form class="fmain" id="f" novalidate>
+  <div class="closed hidden" id="closed"></div>
+  <section class="fcard">
+    <div class="fh"><span class="num">1</span><h2>Data peserta</h2></div>
+    <label class="f">Nama lengkap + gelar (seperti di sertifikat) *<input name="nama" required placeholder="Contoh: Dra. Nama Lengkap, M.Pd."></label>
+    <div class="g3"><label class="f">Email *<input type="email" name="email" required autocomplete="email" placeholder="nama@email.com"></label><label class="f">No. WhatsApp<input name="wa" inputmode="tel" placeholder="08…"></label><label class="f">Instansi / asal<input name="instansi" placeholder="mis. SD Negeri …"></label></div>
+  </section>
+  <section class="fcard">
+    <div class="fh"><span class="num">2</span><h2 id="st">Status *</h2></div>
+    <div class="radios" role="radiogroup" aria-labelledby="st">
+      <label><input type="radio" name="status" value="Mahasiswa UT">Mahasiswa UT</label>
+      <label><input type="radio" name="status" value="Guru">Guru</label>
+      <label><input type="radio" name="status" value="Dosen">Dosen</label>
+      <label><input type="radio" name="status" value="Umum">Umum</label>
+    </div>
+    <div class="subbox g2 hidden" id="mhs"><label class="f">NIM *<input name="nim" inputmode="numeric" placeholder="NIM"></label><label class="f">Prodi *<input name="prodi" placeholder="mis. Teknologi Pendidikan"></label></div>
+  </section>
+  <div class="fsubmit"><span class="hint">Kolom bertanda * wajib diisi.</span><button class="btn big-btn" id="kirim">Kirim presensi →</button></div>
+</form>
+
+<div class="fmain hidden" id="done">
+  <section class="fcard done">
+    <span class="num big-ok">✓</span>
+    <h2>Presensi tercatat. Terima kasih!</h2>
+    <p class="hint" style="font-size:14px" id="doneTxt">Nama Anda sudah masuk daftar hadir kegiatan ini.</p>
+  </section>
+</div>
+</div>
+</div>
+<script src="assets/config.js"></script>
+<script src="assets/api.js"></script>
+<script>
+(function () {
+  var R = window.Repodi, f = document.getElementById('f');
+  var id = new URLSearchParams(location.search).get('k');
+  function $(s) { return document.getElementById(s); }
+  function closedMsg(t) { var c = $('closed'); c.textContent = t; c.classList.remove('hidden'); $('kirim').disabled = true; }
+  f.addEventListener('change', function () {
+    var s = f.querySelector('input[name=status]:checked');
+    $('mhs').classList.toggle('hidden', !(s && s.value === 'Mahasiswa UT'));
+  });
+  async function load() {
+    if (!id) { $('judul').textContent = 'Link presensi tidak lengkap'; return closedMsg('Link presensi tidak lengkap. Minta link yang benar ke panitia.'); }
+    try {
+      var k = (await R.call('kegiatanPublik', { id: id })).data;
+      document.title = 'Presensi · ' + k.judul;
+      $('judul').textContent = k.judul;
+      $('tgl').textContent = R.tgl(k.tanggal, true);
+      $('jam').textContent = k.jamBuka + ' – ' + k.jamTutup + ' WIB · ' + k.tempat;
+      $('prodi').textContent = 'Prodi ' + ((R.C.PRODI_NAMA || {})[k.prodi] || k.prodi);
+      $('tutup').lastElementChild.textContent = 'Presensi ditutup ' + k.jamTutup + ' WIB';
+      if (k.status === 'Belum dibuka') closedMsg('Presensi belum dibuka. Silakan kembali pukul ' + k.jamBuka + ' WIB pada ' + R.tgl(k.tanggal, true) + '.');
+      if (k.status === 'Ditutup') closedMsg('Presensi untuk kegiatan ini sudah ditutup.');
+    } catch (e) { $('judul').textContent = 'Kegiatan tidak ditemukan'; closedMsg(e.message); }
+  }
+  f.onsubmit = async function (e) {
+    e.preventDefault();
+    var s = f.querySelector('input[name=status]:checked');
+    var d = { kegiatanId: id, status: s ? s.value : '' };
+    ['nama', 'email', 'wa', 'instansi', 'nim', 'prodi'].forEach(function (k) { d[k] = (f.elements[k].value || '').trim(); });
+    if (!d.nama || !d.email) return R.toast('Nama dan email wajib diisi', true);
+    if (!d.status) return R.toast('Pilih status dulu', true);
+    var b = $('kirim'); b.disabled = true; b.textContent = 'Mengirim…';
+    try {
+      var r = await R.call('presensi', { data: d });
+      if (r.ulang) $('doneTxt').textContent = 'Anda sudah pernah presensi dengan email ini; data terbaru sudah kami perbarui.';
+      f.classList.add('hidden'); $('done').classList.remove('hidden'); window.scrollTo(0, 0);
+    } catch (err) { R.toast(err.message, true); b.disabled = false; b.textContent = 'Kirim presensi →'; }
+  };
+  load();
+})();
+</script>
+</body>
+</html>

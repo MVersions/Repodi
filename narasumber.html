@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data Narasumber &amp; Pakar · FKIP Universitas Terbuka</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/form.css">
+</head>
+<body>
+<div class="fpage">
+<div class="fwrap">
+<aside class="fside">
+  <div class="d1"></div><div class="d2"></div>
+  <div class="fs-top">
+    <span class="fk">FKIP UNIVERSITAS TERBUKA</span>
+    <h1>Data Narasumber &amp; Pakar</h1>
+    <p>Isi sekali, dipakai untuk semua kegiatan berikutnya. Sudah pernah mengisi? Cukup masukkan email, data lama akan muncul.</p>
+  </div>
+  <div class="steps">
+    <div><span class="n on">1</span><span><b>Cek email</b><small>Data lama muncul otomatis</small></span></div>
+    <div><span class="n">2</span><span><b>Data diri &amp; CV</b><small>Nama, NIK, institusi, keahlian</small></span></div>
+    <div><span class="n">3</span><span><b>Data rekening</b><small>Untuk keperluan pembayaran</small></span></div>
+  </div>
+  <div class="privacy"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#E8A33D" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Data hanya dipakai untuk kegiatan FKIP UT dan hanya bisa dilihat admin.</span></div>
+</aside>
+
+<form class="fmain" id="f" novalidate>
+  <section class="fcard">
+    <div class="fh"><span class="num am">1</span><h2>Cek email</h2></div>
+    <div class="frow-btn"><label class="f">Email *<input type="email" name="email" required autocomplete="email" placeholder="nama@email.com"></label><button type="button" class="btn" id="cek">Cek</button></div>
+    <span class="hint" id="cekInfo"></span>
+  </section>
+
+  <section class="fcard" id="s2">
+    <div class="fh"><span class="num">2</span><h2>Data diri &amp; CV</h2></div>
+    <div class="g3 g-nama"><label class="f">Gelar depan<input name="gelarDepan" placeholder="Dr."></label><label class="f">Nama lengkap (tanpa gelar) *<input name="nama" required placeholder="Masukkan nama"></label><label class="f">Gelar belakang<input name="gelarBelakang" placeholder="M.Pd."></label></div>
+    <div class="g3"><label class="f">NIK *<input name="nik" inputmode="numeric" maxlength="16" placeholder="16 digit angka"><span class="hint" id="nikInfo"></span></label><label class="f">NIP/NIDN (jika ada)<input name="nipNidn" inputmode="numeric" placeholder="Boleh kosong"></label><label class="f">No. WhatsApp *<input name="wa" inputmode="tel" placeholder="08…"><span class="hint" id="waInfo"></span></label></div>
+    <div class="g3"><label class="f">Institusi *<input name="institusi" placeholder="Asal instansi"></label><label class="f">Jabatan<input name="jabatan" placeholder="mis. Lektor"></label><label class="f">Bidang keahlian *<input name="bidang" placeholder="mis. Evaluasi"></label></div>
+    <label class="f">Link CV (Google Drive) *<input type="url" name="cv" placeholder="https://drive.google.com/…"></label>
+    <div class="note"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>Pastikan akses file: "Siapa saja yang memiliki link dapat melihat".</div>
+  </section>
+
+  <section class="fcard">
+    <div class="fh"><span class="num">3</span><h2>Data rekening</h2></div>
+    <div class="g3"><label class="f">Bank *<input name="bank" list="banks" placeholder="Pilih / ketik bank"></label><label class="f">No. rekening *<input name="rekening" inputmode="numeric" placeholder="Nomor"><span class="hint" id="rekInfo"></span></label><label class="f">Nama pemilik rekening *<input name="namaRekening" placeholder="Sesuai buku tabungan"></label></div>
+    <datalist id="banks"><option>BRI</option><option>BNI</option><option>Mandiri</option><option>BTN</option><option>BSI</option><option>BCA</option><option>CIMB Niaga</option><option>Bank Jatim</option><option>Bank Jateng</option><option>Bank DKI</option><option>bjb</option></datalist>
+  </section>
+
+  <div class="fsubmit"><span class="hint">Kolom bertanda * wajib diisi.</span><button class="btn big-btn" id="kirim">Kirim data →</button></div>
+</form>
+
+<div class="fmain hidden" id="done">
+  <section class="fcard done">
+    <span class="num big-ok">✓</span>
+    <h2>Terima kasih, data sudah terkirim</h2>
+    <p class="hint" style="font-size:14px">Admin akan memeriksa data Anda. Jika ada yang perlu diperbaiki, Anda bisa membuka halaman ini lagi dan mengisi ulang dengan email yang sama.</p>
+  </section>
+</div>
+</div>
+</div>
+<script src="assets/config.js"></script>
+<script src="assets/api.js"></script>
+<script>
+(function () {
+  var R = window.Repodi, f = document.getElementById('f'), saved = {};
+  function v(n) { return (f.elements[n].value || '').trim(); }
+  function info(id, t) { document.getElementById(id).textContent = t || ''; }
+  document.getElementById('cek').onclick = async function () {
+    var b = this, email = v('email');
+    if (!email) return R.toast('Isi email dulu', true);
+    b.disabled = true; b.textContent = '…';
+    try {
+      var r = await R.call('cekEmail', { email: email });
+      saved = r.ada ? r.data : {};
+      if (r.ada) {
+        ['gelarDepan', 'nama', 'gelarBelakang', 'institusi', 'jabatan', 'bidang', 'cv', 'bank'].forEach(function (k) { if (saved[k]) f.elements[k].value = saved[k]; });
+        info('cekInfo', 'Data ditemukan. Periksa dan perbarui jika perlu. NIK, WhatsApp, dan rekening yang tersimpan tidak ditampilkan demi keamanan; kosongkan bila tidak berubah.');
+        info('nikInfo', saved.nikTersimpan ? 'NIK sudah tersimpan. Kosongkan bila tidak berubah.' : '');
+        info('waInfo', saved.waTersimpan ? 'Tersimpan: ' + saved.waTersimpan : '');
+        info('rekInfo', saved.rekTersimpan ? 'Tersimpan: ' + saved.rekTersimpan : '');
+      } else { info('cekInfo', 'Email belum terdaftar. Silakan isi data lengkap di bawah.'); info('nikInfo'); info('waInfo'); info('rekInfo'); }
+      f.elements.nama.focus();
+    } catch (e) { R.toast(e.message, true); }
+    b.disabled = false; b.textContent = 'Cek';
+  };
+  f.onsubmit = async function (e) {
+    e.preventDefault();
+    var d = {}; ['email', 'gelarDepan', 'nama', 'gelarBelakang', 'nik', 'nipNidn', 'wa', 'institusi', 'jabatan', 'bidang', 'cv', 'bank', 'rekening', 'namaRekening'].forEach(function (k) { d[k] = v(k); });
+    var nik = d.nik.replace(/\D/g, '');
+    if (nik && nik.length !== 16) return R.toast('NIK harus 16 digit angka', true);
+    if (!nik && !saved.nikTersimpan) return R.toast('NIK wajib diisi', true);
+    var b = document.getElementById('kirim'); b.disabled = true; b.textContent = 'Mengirim…';
+    try {
+      await R.call('kirimOrang', { data: d });
+      f.classList.add('hidden'); document.getElementById('done').classList.remove('hidden'); window.scrollTo(0, 0);
+    } catch (err) { R.toast(err.message, true); b.disabled = false; b.textContent = 'Kirim data →'; }
+  };
+})();
+</script>
+</body>
+</html>

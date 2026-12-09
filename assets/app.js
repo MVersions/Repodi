@@ -1,0 +1,426 @@
+// Repodi — halaman admin. Made by M Versions.
+(function () {
+  var R = window.Repodi, C = R.C, esc = R.esc;
+  var PRODI = C.PRODI || ['PAI', 'TPEN', 'PFisika'];
+  var $ = function (s, el) { return (el || document).querySelector(s); };
+  var root = document.getElementById('root');
+  var S = { dosenProdi: 'Semua', dosenQ: '', pakarTab: 'Menunggu', pakarQ: '', kegSel: null, cache: {} };
+
+  var IC = {
+    beranda: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+    dosen: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
+    pakar: '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>',
+    kegiatan: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'
+  };
+  function svg(k, s) { return '<svg width="' + (s || 20) + '" height="' + (s || 20) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">' + IC[k] + '</svg>'; }
+  function initial(n) { var m = String(n || '?').replace(/^(dr|prof|drs?|dra|ir|h|hj)\.?\s+/i, '').trim(); return esc((m[0] || '?').toUpperCase()); }
+  function link(file) { return new URL(file, location.href.split('#')[0]).href; }
+  function copy(text, msg) {
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { R.toast(msg || 'Link disalin'); })
+      .catch(function () { window.prompt('Salin link ini:', text); });
+  }
+  function busy(btn, on) { if (btn) { btn.disabled = on; } }
+
+  /* ---------- auth ---------- */
+  function loggedIn() { return !!R.store('repodi_token'); }
+  window.onRepodiLogout = function () { renderLogin('Sesi habis, silakan login lagi.'); };
+
+  function renderLogin(msg) {
+    document.body.classList.remove('in');
+    root.innerHTML =
+      '<div class="login"><form class="box" id="lf">' +
+      '<div class="wordmark"><small>data prodi</small><b>Repodi<i>.</i></b></div>' +
+      '<span class="sticker">Biar nggak ditanya-tanya mulu.</span>' +
+      '<label class="f">Password admin<input type="password" id="pw" autocomplete="current-password" required></label>' +
+      (msg ? '<span class="pill warn" style="align-self:flex-start">' + esc(msg) + '</span>' : '') +
+      '<button class="btn" id="lb">Masuk</button>' +
+      '<span class="hint">Made by M Versions</span></form></div>';
+    $('#pw').focus();
+    $('#lf').onsubmit = async function (e) {
+      e.preventDefault(); var b = $('#lb'); busy(b, true); b.textContent = 'Memeriksa…';
+      try { var r = await R.call('login', { password: $('#pw').value }); R.store('repodi_token', r.token); route(); }
+      catch (err) { R.toast(err.message, true); busy(b, false); b.textContent = 'Masuk'; }
+    };
+  }
+
+  /* ---------- shell ---------- */
+  function shell(active, html) {
+    var items = [['beranda', 'Beranda'], ['dosen', 'Rekap Dosen'], ['pakar', 'Pakar & Narasumber'], ['kegiatan', 'Kegiatan']];
+    var nav = items.map(function (i) { return '<a href="#' + i[0] + '" class="' + (active === i[0] ? 'on' : '') + '">' + svg(i[0]) + esc(i[1]) + '</a>'; }).join('');
+    var bot = items.map(function (i) { return '<a href="#' + i[0] + '" class="' + (active === i[0] ? 'on' : '') + '">' + svg(i[0], 22) + esc(i[1].split(' ')[0]) + '</a>'; }).join('');
+    root.innerHTML =
+      '<div class="app"><aside class="side"><div class="deco1"></div><div class="deco2"></div>' +
+      '<div class="brand"><span class="logo">R</span><span class="t"><small>DATA PRODI · FKIP UT</small><b>Repodi<i>.</i></b></span></div>' +
+      '<nav class="nav" aria-label="Menu">' + nav + '</nav>' +
+      '<div class="foot"><button id="gp">Ganti password</button><button id="lo">Keluar</button><span class="credit">Made by M Versions</span></div></aside>' +
+      '<main class="main"><div class="wrap" id="view">' + html + '</div></main>' +
+      '<nav class="bottom" aria-label="Menu">' + bot + '</nav></div>';
+    $('#lo').onclick = function () { R.store('repodi_token', null); renderLogin(); };
+    $('#gp').onclick = gantiPassword;
+  }
+  function hero(ic, k, title, sub, right) {
+    return '<div class="hero"><div class="d1"></div><div class="d2"></div><div class="l"><span class="ic">' + svg(ic, 26) + '</span><span>' +
+      '<span class="k">' + esc(k) + '</span><h1>' + title + '</h1><span class="s">' + sub + '</span></span></div>' +
+      '<div class="r">' + (right || '') + '</div></div>';
+  }
+  function loading(active) { shell(active, '<div class="loading">Memuat data…</div>'); }
+  function fail(err) { var v = $('#view'); if (v) v.innerHTML = '<div class="empty">Gagal memuat: ' + esc(err.message) + '</div>'; }
+
+  /* ---------- modal ---------- */
+  function modal(title, body, opts) {
+    opts = opts || {};
+    var m = document.createElement('div');
+    m.className = 'modal';
+    m.innerHTML = '<form class="box" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"' + (opts.wide ? ' style="max-width:860px"' : '') + '><h2>' + esc(title) + '</h2>' + body +
+      '<div class="acts">' + (opts.extra || '') + '<button type="button" class="btn sec" data-x>Tutup</button>' + (opts.submit ? '<button class="btn" data-ok>' + esc(opts.submit) + '</button>' : '') + '</div></form>';
+    document.body.appendChild(m);
+    var f = m.querySelector('form');
+    function close() { m.remove(); }
+    m.querySelector('[data-x]').onclick = close;
+    m.addEventListener('mousedown', function (e) { if (e.target === m) close(); });
+    f.onsubmit = async function (e) {
+      e.preventDefault(); if (!opts.onSubmit) return;
+      var b = m.querySelector('[data-ok]'); busy(b, true);
+      try { var keep = await opts.onSubmit(f, close); if (!keep) close(); } catch (err) { R.toast(err.message, true); } finally { busy(b, false); }
+    };
+    var first = f.querySelector('input,select,textarea'); if (first) first.focus();
+    if (opts.onOpen) opts.onOpen(f, close);
+    return { el: m, close: close };
+  }
+  function val(f, n) { var el = f.elements[n]; return el ? el.value.trim() : ''; }
+  function prodiOptions(sel) { return PRODI.map(function (p) { return '<option' + (p === sel ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join(''); }
+
+  function exportXlsx(name, rows) {
+    if (!rows.length) return R.toast('Tidak ada data untuk diexport', true);
+    if (!window.XLSX) return R.toast('Komponen Excel belum termuat, coba lagi', true);
+    var ws = XLSX.utils.json_to_sheet(rows);
+    var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Data');
+    XLSX.writeFile(wb, name + '.xlsx');
+  }
+
+  /* ---------- BERANDA ---------- */
+  async function viewBeranda(prodi) {
+    loading('beranda');
+    try {
+      var d = (await R.call('dashboard', {}, true)).data;
+      S.cache.dash = d;
+      if (prodi) return viewProdi(prodi, d);
+      var tot = 0, adaTutor = false;
+      PRODI.forEach(function (p) { if (d.prodi[p].tutor != null) { tot += d.prodi[p].tutor; adaTutor = true; } });
+      var chips = '<button class="chip on">Semua</button>' + PRODI.map(function (p) { return '<a class="chip" style="text-decoration:none" href="#prodi/' + esc(p) + '">' + esc(p) + '</a>'; }).join('');
+      var html = hero('beranda', 'FKIP UT · Admin akademik', 'Halo, ' + esc(C.ADMIN_NAMA || 'Admin'), 'Ringkasan data ' + PRODI.length + ' prodi: ' + PRODI.map(esc).join(', '), '<div class="chips">' + chips + '</div>') +
+        '<div class="grid g-2" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">' +
+        '<div class="tutor span2" style="grid-column:span 2"><div class="d1"></div><div class="d2"></div>' +
+        '<div class="row"><b style="font-size:15px">Jumlah tutor</b><span style="font-size:12px;color:var(--on-green)">' + (d.masa ? 'Masa ' + esc(d.masa) + ' · diubah ' + esc(d.tutorDiubah) : 'Belum ada data') + '</span></div>' +
+        '<span class="n">' + (adaTutor ? tot : '–') + '</span>' +
+        '<div class="mini">' + PRODI.map(function (p) { var v = d.prodi[p].tutor; return '<div><small>' + esc(p) + '</small><b>' + (v == null ? '–' : v) + '</b></div>'; }).join('') + '</div>' +
+        '<button class="btn amber" id="tutorBtn" style="align-self:flex-start">Input jumlah tutor</button></div>' +
+        '<div style="display:flex;flex-direction:column;gap:16px">' +
+        '<a class="card stat" href="#dosen"><span class="badge">' + svg('dosen') + '</span><span class="hint" style="margin-top:6px">Dosen</span><span class="big">' + d.totalDosen + '</span><span class="hint">' + PRODI.map(function (p) { return esc(p) + ' ' + d.prodi[p].dosen; }).join(' · ') + '</span></a>' +
+        '<a class="card stat" href="#pakar"><span class="badge">' + svg('pakar') + '</span><span class="hint" style="margin-top:6px">Pakar/Narsum</span><span class="big">' + d.pakarVerif + '</span><span class="hint">terverifikasi</span></a>' +
+        '</div></div>' +
+        (d.pakarMenunggu ? '<a class="alert" href="#pakar"><span>' + d.pakarMenunggu + ' data pakar menunggu verifikasi</span><b>Cek →</b></a>' : '') +
+        '<div style="display:flex;flex-direction:column;gap:10px"><div class="row"><b style="font-size:15px">Kegiatan terbaru</b><a href="#kegiatan" style="font-weight:700;font-size:13px">Semua kegiatan →</a></div>' +
+        (d.kegiatan.length ? '<div class="grid g-2">' + d.kegiatan.map(kegItem).join('') + '</div>' : '<div class="empty">Belum ada kegiatan. Tambahkan di menu Kegiatan.</div>') + '</div>';
+      $('#view').innerHTML = html;
+      $('#tutorBtn').onclick = function () { tutorModal(d); };
+      bindKegLinks();
+    } catch (err) { fail(err); }
+  }
+
+  function pillStatus(s) { return '<span class="pill ' + (s === 'Dibuka' ? 'ok' : s === 'Ditutup' ? 'grey' : 'warn') + '">Presensi ' + esc((s || '').toLowerCase()) + '</span>'; }
+  function kegItem(k, sel) {
+    var p = (k.tanggal || '').split('-');
+    return '<div class="keg' + (sel ? ' sel' : '') + '" data-k="' + esc(k.id) + '" role="link" tabindex="0"><span class="who"><span class="date"><b>' + (+p[2] || '?') + '</b><small>' + esc((R.BULAN[+p[1] - 1] || '').toUpperCase()) + '</small></span>' +
+      '<span><b style="font-size:14px">' + esc(k.judul) + '</b><span class="hint" style="display:block">' + esc(k.prodi) + ' · ' + esc(R.tgl(k.tanggal)) + ' · ' + (k.jumlahPresensi || 0) + ' presensi</span></span></span>' + pillStatus(k.statusPresensi) + '</div>';
+  }
+  function bindKegLinks() {
+    document.querySelectorAll('[data-k]').forEach(function (el) {
+      var go = function () { location.hash = '#kegiatan/' + el.getAttribute('data-k'); };
+      el.onclick = go; el.onkeydown = function (e) { if (e.key === 'Enter') go(); };
+    });
+  }
+
+  function tutorModal(d) {
+    var masa = d.masa || '';
+    modal('Input jumlah tutor', '<label class="f">Masa<input name="masa" value="' + esc(masa) + '" placeholder="mis. 2026.2" required><span class="hint">Pakai masa yang sama untuk memperbarui angka; masa baru untuk periode berikutnya.</span></label>' +
+      '<div class="fg">' + PRODI.map(function (p) { var v = d.prodi[p].tutor; return '<label class="f">' + esc(p) + '<input name="' + esc(p) + '" inputmode="numeric" value="' + (v == null ? '' : v) + '"></label>'; }).join('') + '</div>',
+      { submit: 'Simpan', onSubmit: async function (f) {
+        var data = {}; PRODI.forEach(function (p) { data[p] = val(f, p); });
+        await R.call('tutorSave', { masa: val(f, 'masa'), data: data }, true); R.toast('Jumlah tutor disimpan'); viewBeranda();
+      } });
+  }
+
+  /* ---------- PER PRODI ---------- */
+  async function viewProdi(p, d) {
+    loading('beranda');
+    try {
+      d = d || (await R.call('dashboard', {}, true)).data;
+      var res = await Promise.all([R.call('dosenList', {}, true), R.call('kegiatanList', {}, true)]);
+      var x = d.prodi[p]; if (!x) { location.hash = '#beranda'; return; }
+      var dosen = res[0].data.filter(function (r) { return r.prodi === p; });
+      var keg = res[1].data.filter(function (r) { return r.prodi === p; });
+      var diff = (x.tutor != null && x.tutorSebelum != null) ? (x.tutor - x.tutorSebelum) : null;
+      var chips = '<a class="chip" style="text-decoration:none" href="#beranda">Semua</a>' + PRODI.map(function (q) { return '<a class="chip' + (q === p ? ' on' : '') + '" style="text-decoration:none" href="#prodi/' + esc(q) + '">' + esc(q) + '</a>'; }).join('');
+      $('#view').innerHTML = hero('beranda', 'Beranda · per prodi', esc((C.PRODI_NAMA || {})[p] || p) + ' (' + esc(p) + ')', 'Tutor, dosen, pakar, dan kegiatan khusus prodi ' + esc(p), '<div class="chips">' + chips + '</div>') +
+        '<div class="grid g-2" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">' +
+        '<div class="tutor"><div class="d1"></div><b style="font-size:15px">Tutor ' + esc(p) + '</b><span class="n">' + (x.tutor == null ? '–' : x.tutor) + '</span>' +
+        '<div class="mini" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><small>Masa sebelumnya</small><b>' + (x.tutorSebelum == null ? '–' : x.tutorSebelum) + '</b></div><div><small>Perubahan</small><b>' + (diff == null ? '–' : (diff > 0 ? '+' : '') + diff) + '</b></div></div></div>' +
+        '<div class="card stat"><span class="badge">' + svg('dosen') + '</span><span class="hint">Dosen ' + esc(p) + '</span><span class="big">' + x.dosen + '</span><span class="hint">mengampu ' + x.mk + ' mata kuliah</span></div>' +
+        '<div class="card stat"><span class="badge">' + svg('pakar') + '</span><span class="hint">Pakar/Narsum terkait</span><span class="big">' + x.pakar + '</span><span class="hint">pernah terlibat di kegiatan ' + esc(p) + '</span></div></div>' +
+        '<div class="grid g-2"><div class="card" style="gap:10px"><div class="row"><h3>Dosen ' + esc(p) + '</h3><a href="#dosen" style="font-weight:700;font-size:13px">Lihat semua →</a></div>' +
+        (dosen.length ? dosen.slice(0, 6).map(function (r) { return '<div class="list-line"><b style="font-size:14px">' + esc(r.nama) + '</b><span class="hint" style="text-align:right">' + esc(r.mk) + '</span></div>'; }).join('') : '<span class="hint">Belum ada dosen.</span>') + '</div>' +
+        '<div class="card" style="gap:10px"><div class="row"><h3>Kegiatan ' + esc(p) + '</h3><a href="#kegiatan" style="font-weight:700;font-size:13px">Lihat semua →</a></div>' +
+        (keg.length ? keg.slice(0, 5).map(function (k) { return '<div class="list-line" data-k="' + esc(k.id) + '" style="cursor:pointer"><b style="font-size:14px">' + esc(k.judul) + '</b><span class="hint">' + esc(R.tgl(k.tanggal)) + ' · ' + esc(k.statusPresensi) + '</span></div>'; }).join('') : '<span class="hint">Belum ada kegiatan.</span>') +
+        '<span class="hint">' + keg.length + ' kegiatan tercatat</span></div></div>';
+      bindKegLinks();
+    } catch (err) { fail(err); }
+  }
+
+  /* ---------- DOSEN ---------- */
+  async function viewDosen(reload) {
+    if (reload !== false || !S.cache.dosen) {
+      loading('dosen');
+      try { S.cache.dosen = (await R.call('dosenList', {}, true)).data; } catch (err) { return fail(err); }
+    }
+    var all = S.cache.dosen;
+    var q = S.dosenQ.toLowerCase();
+    var list = all.filter(function (r) {
+      return (S.dosenProdi === 'Semua' || r.prodi === S.dosenProdi) &&
+        (!q || (r.nama + ' ' + r.nip + ' ' + r.mk).toLowerCase().indexOf(q) >= 0);
+    });
+    var chips = ['Semua'].concat(PRODI).map(function (p) { return '<button class="chip' + (S.dosenProdi === p ? ' on' : '') + '" data-p="' + esc(p) + '">' + esc(p) + '</button>'; }).join('');
+    var cards = list.map(function (r) {
+      var mk = String(r.mk || '').split(',').map(function (s) { return s.trim(); }).filter(String);
+      return '<div class="card"><div class="row top"><span class="who"><span class="av">' + initial(r.nama) + '</span><span><b>' + esc(r.nama) + '</b><span>NIP ' + esc(r.nip || '-') + ' · ' + esc(r.prodi) + '</span></span></span>' +
+        '<button class="btn sec" style="min-height:36px;padding:6px 12px" data-ed="' + esc(r.id) + '">Edit</button></div>' +
+        '<div class="chips" style="gap:6px">' + (mk.length ? mk.map(function (m) { return '<span class="tag">' + esc(m) + '</span>'; }).join('') : '<span class="hint">Belum ada mata kuliah</span>') + '</div>' +
+        '<span class="hint" style="font-size:11px">Diubah ' + esc(r.diubah) + '</span></div>';
+    }).join('');
+    shell('dosen',
+      hero('dosen', 'Data dosen', 'Rekap Dosen', all.length + ' dosen di ' + PRODI.length + ' prodi · nama, NIP, dan mata kuliah diampu',
+        '<button class="btn sec" id="exD">Export Excel</button><button class="btn" id="addD">+ Dosen</button>') +
+      '<div class="toolbar"><label class="f search">Cari nama, NIP, atau mata kuliah<input type="search" id="qD" value="' + esc(S.dosenQ) + '" placeholder="Ketik di sini…"></label><div class="chips" id="pD">' + chips + '</div></div>' +
+      '<span class="hint">' + list.length + ' dosen' + (S.dosenProdi !== 'Semua' ? ' · Prodi ' + esc(S.dosenProdi) : '') + '</span>' +
+      (list.length ? '<div class="grid g-auto">' + cards + '</div>' : '<div class="empty">Belum ada data dosen' + (q ? ' yang cocok' : '') + '.</div>'));
+    var qi = $('#qD');
+    qi.oninput = function () { S.dosenQ = qi.value; var pos = qi.selectionStart; viewDosen(false); var n = $('#qD'); n.focus(); n.setSelectionRange(pos, pos); };
+    document.querySelectorAll('#pD [data-p]').forEach(function (b) { b.onclick = function () { S.dosenProdi = b.getAttribute('data-p'); viewDosen(false); }; });
+    $('#addD').onclick = function () { dosenModal({}); };
+    document.querySelectorAll('[data-ed]').forEach(function (b) { b.onclick = function () { dosenModal(all.filter(function (r) { return r.id === b.getAttribute('data-ed'); })[0]); }; });
+    $('#exD').onclick = function () { exportXlsx('Rekap Dosen', list.map(function (r) { return { Nama: r.nama, NIP: r.nip, Prodi: r.prodi, 'Mata kuliah diampu': r.mk, 'Terakhir diubah': r.diubah }; })); };
+  }
+
+  function dosenModal(r) {
+    var m = modal(r.id ? 'Edit dosen' : 'Tambah dosen',
+      '<label class="f">Nama lengkap + gelar *<input name="nama" value="' + esc(r.nama || '') + '" required></label>' +
+      '<div class="fg"><label class="f">NIP<input name="nip" inputmode="numeric" value="' + esc(r.nip || '') + '"></label>' +
+      '<label class="f">Prodi *<select name="prodi">' + prodiOptions(r.prodi || (S.dosenProdi !== 'Semua' ? S.dosenProdi : PRODI[0])) + '</select></label></div>' +
+      '<label class="f">Mata kuliah diampu<textarea name="mk" placeholder="Pisahkan dengan koma, mis. Fisika Dasar, Optik">' + esc(r.mk || '') + '</textarea><span class="hint">Setiap perubahan tercatat di tab Log pada Google Sheet.</span></label>',
+      { submit: 'Simpan', extra: r.id ? '<button type="button" class="btn danger" data-del style="margin-right:auto">Hapus</button>' : '',
+        onSubmit: async function (f) {
+          await R.call('dosenSave', { data: { id: r.id, nama: val(f, 'nama'), nip: val(f, 'nip'), prodi: val(f, 'prodi'), mk: val(f, 'mk') } }, true);
+          R.toast('Data dosen disimpan'); viewDosen();
+        } });
+    var del = m.el.querySelector('[data-del]');
+    if (del) del.onclick = async function () {
+      if (!confirm('Hapus data ' + r.nama + '?')) return;
+      try { await R.call('dosenHapus', { id: r.id }, true); m.close(); R.toast('Data dihapus'); viewDosen(); } catch (err) { R.toast(err.message, true); }
+    };
+  }
+
+  /* ---------- PAKAR ---------- */
+  function namaPakar(o) { return [o.gelarDepan, o.nama].filter(Boolean).join(' ') + (o.gelarBelakang ? ', ' + o.gelarBelakang : ''); }
+  function mask(v) { v = String(v || ''); return v ? v.slice(0, 4) + '••••' + v.slice(-4) : '-'; }
+
+  async function viewPakar(reload) {
+    if (reload !== false || !S.cache.orang) {
+      loading('pakar');
+      try { S.cache.orang = (await R.call('orangList', {}, true)).data; } catch (err) { return fail(err); }
+    }
+    var all = S.cache.orang;
+    var nVer = all.filter(function (o) { return o.status === 'Terverifikasi'; }).length;
+    var nTung = all.length - nVer;
+    var q = S.pakarQ.toLowerCase();
+    var list = all.filter(function (o) {
+      var tab = o.status === 'Terverifikasi' ? 'Terverifikasi' : 'Menunggu';
+      return tab === S.pakarTab && (!q || (namaPakar(o) + ' ' + o.institusi + ' ' + o.bidang + ' ' + o.email).toLowerCase().indexOf(q) >= 0);
+    });
+    var cards = list.map(function (o) {
+      var menunggu = o.status !== 'Terverifikasi';
+      var pill = menunggu ? '<span class="pill ' + (o.status === 'Perlu perbaikan' ? 'bad' : 'warn') + '">' + esc(o.status === 'Perlu perbaikan' ? 'Perlu perbaikan' : (o.catatan || 'Menunggu').split(';')[0]) + '</span>' : '<span class="pill ok">Terverifikasi</span>';
+      return '<div class="card' + (menunggu ? ' warnb' : '') + '" style="gap:10px"><div class="row top"><span class="who"><span class="av am">' + initial(o.nama) + '</span><span><b>' + esc(namaPakar(o)) + '</b><span>' + esc(o.institusi) + ' · ' + esc(o.bidang) + '</span></span></span>' + pill + '</div>' +
+        '<div class="kv" style="grid-template-columns:96px minmax(0,1fr);font-size:12px"><span>NIK</span><span>' + esc(mask(o.nik)) + '</span><span>Rekening</span><span>' + esc(o.bank) + ' •••• ' + esc(String(o.rekening).slice(-4)) + '</span><span>Atas nama</span><span>' + esc(o.namaRekening) + '</span></div>' +
+        (menunggu && o.catatan && o.catatan.indexOf(';') > 0 ? '<span class="hint">' + esc(o.catatan) + '</span>' : '') +
+        '<div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><a class="btn sec" href="' + esc(o.cv) + '" target="_blank" rel="noopener">Buka CV ↗</a><button class="btn" data-det="' + esc(o.id) + '">' + (menunggu ? 'Cek & verifikasi' : 'Lihat detail') + '</button></div></div>';
+    }).join('');
+    shell('pakar',
+      hero('pakar', 'Data orang luar', 'Pakar &amp; Narasumber', nVer + ' terverifikasi · ' + nTung + ' menunggu dicek',
+        '<button class="btn sec" id="exP">Export Excel</button><button class="btn" id="cpP">Salin link form</button>') +
+      '<div class="toolbar"><label class="f search">Cari nama, institusi, atau bidang<input type="search" id="qP" value="' + esc(S.pakarQ) + '" placeholder="mis. evaluasi pembelajaran"></label>' +
+      '<div class="seg" style="flex:0 1 340px"><button data-t="Terverifikasi" class="' + (S.pakarTab === 'Terverifikasi' ? 'on' : '') + '">Terverifikasi (' + nVer + ')</button><button data-t="Menunggu" class="' + (S.pakarTab === 'Menunggu' ? 'on' : '') + '">Menunggu (' + nTung + ')</button></div></div>' +
+      (list.length ? '<div class="grid g-auto">' + cards + '</div>' : '<div class="empty">' + (S.pakarTab === 'Menunggu' ? 'Tidak ada data yang menunggu verifikasi.' : 'Belum ada pakar terverifikasi.') + '</div>'));
+    var qi = $('#qP');
+    qi.oninput = function () { S.pakarQ = qi.value; var pos = qi.selectionStart; viewPakar(false); var n = $('#qP'); n.focus(); n.setSelectionRange(pos, pos); };
+    document.querySelectorAll('[data-t]').forEach(function (b) { b.onclick = function () { S.pakarTab = b.getAttribute('data-t'); viewPakar(false); }; });
+    $('#cpP').onclick = function () { copy(link('narasumber.html'), 'Link form narasumber disalin'); };
+    $('#exP').onclick = function () {
+      exportXlsx('Data Pakar Narasumber', all.map(function (o) { return { 'Nama lengkap': namaPakar(o), Email: o.email, NIK: o.nik, 'NIP/NIDN': o.nipNidn, Institusi: o.institusi, Jabatan: o.jabatan, 'Bidang keahlian': o.bidang, WhatsApp: o.wa, 'Link CV': o.cv, Bank: o.bank, 'No. rekening': o.rekening, 'Nama pemilik rekening': o.namaRekening, Status: o.status, Diubah: o.diubah }; }));
+    };
+    document.querySelectorAll('[data-det]').forEach(function (b) { b.onclick = function () { pakarModal(all.filter(function (o) { return o.id === b.getAttribute('data-det'); })[0]); }; });
+  }
+
+  function pakarModal(o) {
+    var kv = [['Email', o.email], ['NIK', o.nik], ['NIP/NIDN', o.nipNidn || '-'], ['Institusi', o.institusi], ['Jabatan', o.jabatan || '-'], ['Bidang', o.bidang],
+      ['WhatsApp', o.wa], ['Bank', o.bank], ['No. rekening', o.rekening], ['Atas nama', o.namaRekening], ['Status', o.status], ['Catatan', o.catatan || '-'], ['Diubah', o.diubah]];
+    var m = modal(namaPakar(o),
+      '<div class="kv">' + kv.map(function (x) { return '<span>' + esc(x[0]) + '</span><span>' + esc(x[1]) + '</span>'; }).join('') + '</div>' +
+      '<a class="btn sec" href="' + esc(o.cv) + '" target="_blank" rel="noopener">Buka CV di Google Drive ↗</a>' +
+      '<label class="f">Catatan untuk perbaikan (opsional)<input name="cat" placeholder="mis. nama rekening tidak sesuai"></label>',
+      { extra: '<button type="button" class="btn sec" data-fix>Minta perbaikan</button>' + (o.status !== 'Terverifikasi' ? '<button type="button" class="btn" data-ver>Verifikasi</button>' : '') });
+    async function set(status, btn) {
+      busy(btn, true);
+      try { await R.call('orangVerif', { id: o.id, status: status, catatan: m.el.querySelector('[name=cat]').value }, true); m.close(); R.toast(status === 'Terverifikasi' ? 'Data terverifikasi' : 'Ditandai perlu perbaikan'); viewPakar(); }
+      catch (err) { R.toast(err.message, true); busy(btn, false); }
+    }
+    var v = m.el.querySelector('[data-ver]'); if (v) v.onclick = function () { set('Terverifikasi', v); };
+    var fx = m.el.querySelector('[data-fix]'); fx.onclick = function () { set('Perlu perbaikan', fx); };
+  }
+
+  /* ---------- KEGIATAN ---------- */
+  async function viewKegiatan(id) {
+    loading('kegiatan');
+    try {
+      var list = (await R.call('kegiatanList', {}, true)).data;
+      S.cache.keg = list;
+      id = id || (list[0] && list[0].id);
+      var det = id ? await R.call('kegiatanDetail', { id: id }, true) : null;
+      var listHtml = list.length ? list.map(function (k) { return kegItem(k, k.id === id); }).join('') : '<div class="empty">Belum ada kegiatan.</div>';
+      var right = det ? kegDetailHtml(det.data, det.terlibat) : '<div class="empty">Pilih atau tambahkan kegiatan.</div>';
+      shell('kegiatan',
+        hero('kegiatan', 'Webinar, reviu, dan lainnya', 'Kegiatan', list.length + ' kegiatan tercatat', '<button class="btn" id="addK">+ Kegiatan baru</button>') +
+        '<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start"><div style="flex:1 1 280px;min-width:0;display:flex;flex-direction:column;gap:8px">' + listHtml + '</div>' +
+        '<div style="flex:3 1 480px;min-width:0;display:flex;flex-direction:column;gap:16px" id="kdet">' + right + '</div></div>');
+      $('#addK').onclick = function () { kegModal({}); };
+      bindKegLinks();
+      if (det) bindKegDetail(det.data, det.terlibat);
+    } catch (err) { fail(err); }
+  }
+
+  function kegDetailHtml(k, terlibat) {
+    var PERAN = ['Narasumber', 'Moderator', 'Pakar', 'Reviewer', 'Ahli', 'Panitia', 'Lainnya'];
+    var rows = terlibat.map(function (l) {
+      var opts = PERAN.map(function (p) { return '<option' + (p === l.peran ? ' selected' : '') + '>' + p + '</option>'; }).join('');
+      return '<div class="list-line"><span><b style="font-size:14px">' + esc(l.nama) + '</b><span class="hint" style="display:block">' + (l.tipe === 'dosen' ? 'Dosen' : 'Pakar/Narsum') + '</span></span>' +
+        '<span style="display:flex;gap:6px;align-items:center"><select aria-label="Peran" data-lp="' + esc(l.id) + '" style="width:auto;min-height:36px;padding:6px 8px;background:var(--soft);border:0;font-weight:600;color:var(--green-d)">' + opts + '</select>' +
+        '<button class="btn danger" style="min-height:36px;padding:6px 10px" data-lx="' + esc(l.id) + '" aria-label="Hapus dari kegiatan">×</button></span></div>';
+    }).join('');
+    return '<div class="card" style="gap:4px"><div class="row top"><span><span class="hint">' + esc(k.prodi) + ' · ' + esc(R.tgl(k.tanggal, true)) + ' · ' + esc(k.tempat) + '</span><h2 style="font-size:20px;font-weight:800">' + esc(k.judul) + '</h2></span>' +
+      '<span style="display:flex;gap:6px"><button class="btn sec" id="edK" style="min-height:36px">Edit</button></span></div></div>' +
+      '<div class="grid g-2">' +
+      '<div class="card" style="gap:10px"><div class="row"><h3>Yang terlibat</h3><button class="btn link" id="addL">+ Pilih orang</button></div>' +
+      (rows || '<span class="hint">Belum ada. Klik "+ Pilih orang".</span>') +
+      '<button class="btn sec" id="exL">Export data penerima (Excel)</button></div>' +
+      '<div class="card" style="gap:10px"><div class="row"><h3>Presensi peserta</h3>' + pillStatus(k.statusPresensi) + '</div>' +
+      '<div style="display:flex;align-items:baseline;gap:6px"><span class="big">' + (k.jumlahPresensi || 0) + '</span><span class="hint">peserta sudah presensi</span></div>' +
+      '<span class="hint">Buka ' + esc(R.tgl(k.tanggal)) + ' ' + esc(k.jamBuka) + ' – tutup ' + esc(k.jamTutup) + ' WIB</span>' +
+      '<div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><button class="btn sec" id="lsP">Lihat daftar</button><button class="btn" id="cpK">Salin link</button></div>' +
+      '<button class="btn link" id="exK" style="align-self:flex-start">Export presensi (Excel)</button></div></div>' +
+      '<div class="soon">Sertifikat peserta<span class="pill warn">Coming soon</span></div>';
+  }
+
+  function bindKegDetail(k, terlibat) {
+    $('#edK').onclick = function () { kegModal(k); };
+    $('#cpK').onclick = function () { copy(link('presensi.html?k=' + encodeURIComponent(k.id)), 'Link presensi disalin'); };
+    $('#addL').onclick = function () { libatModal(k); };
+    document.querySelectorAll('[data-lp]').forEach(function (s) {
+      s.onchange = async function () {
+        var l = terlibat.filter(function (x) { return x.id === s.getAttribute('data-lp'); })[0];
+        try { await R.call('libatSave', { data: { id: l.id, kegiatanId: k.id, tipe: l.tipe, refId: l.refId, peran: s.value } }, true); R.toast('Peran diperbarui'); } catch (err) { R.toast(err.message, true); }
+      };
+    });
+    document.querySelectorAll('[data-lx]').forEach(function (b) {
+      b.onclick = async function () {
+        if (!confirm('Hapus orang ini dari kegiatan?')) return;
+        try { await R.call('libatHapus', { id: b.getAttribute('data-lx') }, true); viewKegiatan(k.id); } catch (err) { R.toast(err.message, true); }
+      };
+    });
+    $('#exL').onclick = function () {
+      exportXlsx('Data penerima - ' + k.judul.slice(0, 40), terlibat.map(function (l) {
+        var x = l.data || {};
+        return l.tipe === 'dosen'
+          ? { Nama: x.nama, Peran: l.peran, Jenis: 'Dosen', NIP: x.nip, NIK: '', Institusi: 'Universitas Terbuka', Bank: '', 'No. rekening': '', 'Nama pemilik rekening': '', WhatsApp: '', Email: '' }
+          : { Nama: namaPakar(x), Peran: l.peran, Jenis: 'Pakar/Narsum', NIP: x.nipNidn, NIK: x.nik, Institusi: x.institusi, Bank: x.bank, 'No. rekening': x.rekening, 'Nama pemilik rekening': x.namaRekening, WhatsApp: x.wa, Email: x.email };
+      }));
+    };
+    async function presensi() { return (await R.call('presensiList', { kegiatanId: k.id }, true)).data; }
+    $('#lsP').onclick = async function () {
+      try {
+        var p = await presensi();
+        modal('Presensi · ' + k.judul, p.length ? '<div class="tscroll"><table class="t"><thead><tr><th>No</th><th>Nama</th><th>Email</th><th>Status</th><th>NIM/Prodi</th><th>Instansi</th><th>Waktu</th></tr></thead><tbody>' +
+          p.map(function (r, i) { return '<tr><td>' + (i + 1) + '</td><td>' + esc(r.nama) + '</td><td>' + esc(r.email) + '</td><td>' + esc(r.status) + '</td><td>' + esc([r.nim, r.prodi].filter(Boolean).join(' / ')) + '</td><td>' + esc(r.instansi) + '</td><td>' + esc(r.waktu) + '</td></tr>'; }).join('') +
+          '</tbody></table></div>' : '<div class="empty">Belum ada yang presensi.</div>', { wide: true });
+      } catch (err) { R.toast(err.message, true); }
+    };
+    $('#exK').onclick = async function () {
+      try { var p = await presensi(); exportXlsx('Presensi - ' + k.judul.slice(0, 40), p.map(function (r, i) { return { No: i + 1, Nama: r.nama, Email: r.email, WhatsApp: r.wa, Status: r.status, NIM: r.nim, Prodi: r.prodi, Instansi: r.instansi, Waktu: r.waktu }; })); }
+      catch (err) { R.toast(err.message, true); }
+    };
+  }
+
+  function kegModal(k) {
+    var m = modal(k.id ? 'Edit kegiatan' : 'Kegiatan baru',
+      '<label class="f">Judul kegiatan *<input name="judul" value="' + esc(k.judul || '') + '" required></label>' +
+      '<div class="fg"><label class="f">Prodi *<select name="prodi">' + prodiOptions(k.prodi) + '</select></label><label class="f">Tanggal *<input type="date" name="tanggal" value="' + esc(k.tanggal || '') + '" required></label></div>' +
+      '<div class="fg"><label class="f">Presensi dibuka<input type="time" name="jamBuka" value="' + esc(k.jamBuka || '08:00') + '"></label><label class="f">Presensi ditutup<input type="time" name="jamTutup" value="' + esc(k.jamTutup || '12:00') + '"></label><label class="f">Tempat<input name="tempat" value="' + esc(k.tempat || 'Zoom') + '"></label></div>' +
+      '<span class="hint">Form presensi hanya bisa diisi di antara jam buka dan tutup (WIB).</span>',
+      { submit: 'Simpan', extra: k.id ? '<button type="button" class="btn danger" data-del style="margin-right:auto">Hapus</button>' : '',
+        onSubmit: async function (f) {
+          var r = await R.call('kegiatanSave', { data: { id: k.id, judul: val(f, 'judul'), prodi: val(f, 'prodi'), tanggal: val(f, 'tanggal'), jamBuka: val(f, 'jamBuka'), jamTutup: val(f, 'jamTutup'), tempat: val(f, 'tempat') } }, true);
+          R.toast('Kegiatan disimpan'); location.hash = '#kegiatan/' + r.data.id; if (k.id) viewKegiatan(k.id);
+        } });
+    var del = m.el.querySelector('[data-del]');
+    if (del) del.onclick = async function () {
+      if (!confirm('Hapus kegiatan "' + k.judul + '"? Data presensinya tetap tersimpan di Sheet.')) return;
+      try { await R.call('kegiatanHapus', { id: k.id }, true); m.close(); location.hash = '#kegiatan'; viewKegiatan(); } catch (err) { R.toast(err.message, true); }
+    };
+  }
+
+  async function libatModal(k) {
+    try {
+      var res = await Promise.all([R.call('orangList', {}, true), R.call('dosenList', {}, true)]);
+      var orang = res[0].data.filter(function (o) { return o.status === 'Terverifikasi'; });
+      var dosen = res[1].data;
+      var opts = '<optgroup label="Pakar / Narasumber (terverifikasi)">' + orang.map(function (o) { return '<option value="orang|' + esc(o.id) + '">' + esc(namaPakar(o)) + ' — ' + esc(o.institusi) + '</option>'; }).join('') + '</optgroup>' +
+        '<optgroup label="Dosen">' + dosen.map(function (d) { return '<option value="dosen|' + esc(d.id) + '">' + esc(d.nama) + ' — ' + esc(d.prodi) + '</option>'; }).join('') + '</optgroup>';
+      modal('Pilih orang untuk kegiatan',
+        '<label class="f">Orang *<select name="ref" required><option value="">— pilih —</option>' + opts + '</select><span class="hint">Pakar baru muncul di sini setelah diverifikasi.</span></label>' +
+        '<label class="f">Peran<select name="peran"><option>Narasumber</option><option>Moderator</option><option>Pakar</option><option>Reviewer</option><option>Ahli</option><option>Panitia</option><option>Lainnya</option></select></label>',
+        { submit: 'Tambahkan', onSubmit: async function (f) {
+          var v = val(f, 'ref').split('|'); if (!v[1]) throw new Error('Pilih orang dulu.');
+          await R.call('libatSave', { data: { kegiatanId: k.id, tipe: v[0], refId: v[1], peran: val(f, 'peran') } }, true);
+          R.toast('Ditambahkan'); viewKegiatan(k.id);
+        } });
+    } catch (err) { R.toast(err.message, true); }
+  }
+
+  function gantiPassword() {
+    modal('Ganti password admin', '<label class="f">Password baru (min. 8 karakter)<input type="password" name="baru" minlength="8" required autocomplete="new-password"></label>',
+      { submit: 'Simpan', onSubmit: async function (f) { await R.call('gantiPassword', { baru: val(f, 'baru') }, true); R.toast('Password diganti'); } });
+  }
+
+  /* ---------- router ---------- */
+  function route() {
+    if (!loggedIn()) return renderLogin();
+    document.body.classList.add('in');
+    var h = (location.hash || '#beranda').slice(1).split('/');
+    window.scrollTo(0, 0);
+    if (h[0] === 'dosen') return viewDosen();
+    if (h[0] === 'pakar') return viewPakar();
+    if (h[0] === 'kegiatan') return viewKegiatan(h[1] ? decodeURIComponent(h[1]) : null);
+    if (h[0] === 'prodi' && h[1]) return viewProdi(decodeURIComponent(h[1]), S.cache.dash);
+    return viewBeranda();
+  }
+  window.addEventListener('hashchange', route);
+  route();
+})();
