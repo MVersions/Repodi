@@ -51,7 +51,6 @@
     root.innerHTML =
       '<div class="login"><form class="box" id="lf">' +
       '<div class="wordmark"><small>data prodi</small><b>Repodi<i>.</i></b></div>' +
-      '<span class="sticker">Biar nggak ditanya-tanya mulu.</span>' +
       '<label class="f">Password admin<input type="password" id="pw" autocomplete="current-password" required></label>' +
       (msg ? '<span class="pill warn" style="align-self:flex-start">' + esc(msg) + '</span>' : '') +
       '<button class="btn" id="lb">Masuk</button>' +
