@@ -4,7 +4,28 @@
   var PRODI = C.PRODI || ['PAI', 'TPEN', 'PFisika'];
   var $ = function (s, el) { return (el || document).querySelector(s); };
   var root = document.getElementById('root');
-  var S = { dosenProdi: 'Semua', dosenQ: '', pakarTab: 'Menunggu', pakarQ: '', kegSel: null, cache: {} };
+  var S = { dosenProdi: 'Semua', dosenQ: '', pakarTab: 'Menunggu', pakarQ: '', kegSel: null, cache: {}, data: null, at: 0, loading: null };
+
+  /* ---------- data: satu kali ambil, simpan di memori ---------- */
+  function apply(snap) {
+    if (!snap) return;
+    S.data = snap; S.at = Date.now();
+    try { sessionStorage.setItem('repodi_snap', JSON.stringify(snap)); } catch (e) {}
+  }
+  function fromSession() {
+    try { var x = sessionStorage.getItem('repodi_snap'); return x ? JSON.parse(x) : null; } catch (e) { return null; }
+  }
+  async function refresh() {
+    if (S.loading) return S.loading;
+    S.loading = R.call('semua', {}, true).then(function (r) { apply(r.snap); return r.snap; }).finally(function () { S.loading = null; });
+    return S.loading;
+  }
+  async function write(action, payload) {
+    var r = await R.call(action, payload, true);
+    if (r.snap) apply(r.snap);
+    return r;
+  }
+  function D() { return S.data; }
 
   var IC = {
     beranda: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
@@ -38,7 +59,7 @@
     $('#pw').focus();
     $('#lf').onsubmit = async function (e) {
       e.preventDefault(); var b = $('#lb'); busy(b, true); b.textContent = 'Memeriksa…';
-      try { var r = await R.call('login', { password: $('#pw').value }); R.store('repodi_token', r.token); route(); }
+      try { var r = await R.call('login', { password: $('#pw').value }); R.store('repodi_token', r.token); b.textContent = 'Memuat data…'; await refresh(); route(); }
       catch (err) { R.toast(err.message, true); busy(b, false); b.textContent = 'Masuk'; }
     };
   }
@@ -55,7 +76,7 @@
       '<div class="foot"><button id="gp">Ganti password</button><button id="lo">Keluar</button><span class="credit">Made by M Versions</span></div></aside>' +
       '<main class="main"><div class="wrap" id="view">' + html + '</div></main>' +
       '<nav class="bottom" aria-label="Menu">' + bot + '</nav></div>';
-    $('#lo').onclick = function () { R.store('repodi_token', null); renderLogin(); };
+    $('#lo').onclick = function () { R.store('repodi_token', null); S.data = null; try { sessionStorage.removeItem('repodi_snap'); } catch (e) {} renderLogin(); };
     $('#gp').onclick = gantiPassword;
   }
   function hero(ic, k, title, sub, right) {
@@ -99,22 +120,20 @@
   }
 
   /* ---------- BERANDA ---------- */
-  async function viewBeranda(prodi) {
-    loading('beranda');
+  function viewBeranda() {
+    shell('beranda', '');
     try {
-      var d = (await R.call('dashboard', {}, true)).data;
-      S.cache.dash = d;
-      if (prodi) return viewProdi(prodi, d);
+      var d = D().dash;
       var tot = 0, adaTutor = false;
       PRODI.forEach(function (p) { if (d.prodi[p].tutor != null) { tot += d.prodi[p].tutor; adaTutor = true; } });
       var chips = '<button class="chip on">Semua</button>' + PRODI.map(function (p) { return '<a class="chip" style="text-decoration:none" href="#prodi/' + esc(p) + '">' + esc(p) + '</a>'; }).join('');
-      var html = hero('beranda', 'FKIP UT · Admin akademik', 'Halo, ' + esc(C.ADMIN_NAMA || 'Admin'), 'Ringkasan data ' + PRODI.length + ' prodi: ' + PRODI.map(esc).join(', '), '<div class="chips">' + chips + '</div>') +
+      var html = hero('beranda', 'FKIP UT · Admin akademik', 'Halo, ' + esc(C.ADMIN_NAMA || 'Admin'), 'Ringkasan data ' + PRODI.length + ' prodi: ' + PRODI.map(esc).join(', ') + ' · data per ' + esc(D().waktu || ''), '<div class="chips">' + chips + '</div><button class="btn sec" id="exAll">Export semua data</button>') +
         '<div class="grid g-2" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">' +
         '<div class="tutor span2" style="grid-column:span 2"><div class="d1"></div><div class="d2"></div>' +
         '<div class="row"><b style="font-size:15px">Jumlah tutor</b><span style="font-size:12px;color:var(--on-green)">' + (d.masa ? 'Masa ' + esc(d.masa) + ' · diubah ' + esc(d.tutorDiubah) : 'Belum ada data') + '</span></div>' +
         '<span class="n">' + (adaTutor ? tot : '–') + '</span>' +
         '<div class="mini">' + PRODI.map(function (p) { var v = d.prodi[p].tutor; return '<div><small>' + esc(p) + '</small><b>' + (v == null ? '–' : v) + '</b></div>'; }).join('') + '</div>' +
-        '<button class="btn amber" id="tutorBtn" style="align-self:flex-start">Input jumlah tutor</button></div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn amber" id="tutorBtn">Input jumlah tutor</button><button class="btn sec" id="exT" style="background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.35)">Export tutor</button></div></div>' +
         '<div style="display:flex;flex-direction:column;gap:16px">' +
         '<a class="card stat" href="#dosen"><span class="badge">' + svg('dosen') + '</span><span class="hint" style="margin-top:6px">Dosen</span><span class="big">' + d.totalDosen + '</span><span class="hint">' + PRODI.map(function (p) { return esc(p) + ' ' + d.prodi[p].dosen; }).join(' · ') + '</span></a>' +
         '<a class="card stat" href="#pakar"><span class="badge">' + svg('pakar') + '</span><span class="hint" style="margin-top:6px">Pakar/Narsum</span><span class="big">' + d.pakarVerif + '</span><span class="hint">terverifikasi</span></a>' +
@@ -124,8 +143,36 @@
         (d.kegiatan.length ? '<div class="grid g-2">' + d.kegiatan.map(kegItem).join('') + '</div>' : '<div class="empty">Belum ada kegiatan. Tambahkan di menu Kegiatan.</div>') + '</div>';
       $('#view').innerHTML = html;
       $('#tutorBtn').onclick = function () { tutorModal(d); };
+      $('#exT').onclick = function () { exportXlsx('Jumlah Tutor', tutorRows()); };
+      $('#exAll').onclick = exportSemua;
       bindKegLinks();
     } catch (err) { fail(err); }
+  }
+
+  function tutorRows() {
+    return (D().tutor || []).slice().sort(function (a, b) { return a.masa < b.masa ? 1 : a.masa > b.masa ? -1 : a.prodi < b.prodi ? -1 : 1; })
+      .map(function (r) { return { Masa: r.masa, Prodi: r.prodi, 'Jumlah tutor': Number(r.jumlah), Diubah: r.diubah }; });
+  }
+  function dosenRows(list) { return list.map(function (r) { return { Nama: r.nama, NIP: r.nip, Prodi: r.prodi, 'Mata kuliah diampu': r.mk, 'Terakhir diubah': r.diubah }; }); }
+  function orangRows(list) { return list.map(function (o) { return { 'Nama lengkap': namaPakar(o), Email: o.email, NIK: o.nik, 'NIP/NIDN': o.nipNidn, Institusi: o.institusi, Jabatan: o.jabatan, 'Bidang keahlian': o.bidang, WhatsApp: o.wa, 'Link CV': o.cv, Bank: o.bank, 'No. rekening': o.rekening, 'Nama pemilik rekening': o.namaRekening, Status: o.status, Catatan: o.catatan, Diubah: o.diubah }; }); }
+  function kegRows(list) { return list.map(function (k) { return { Judul: k.judul, Prodi: k.prodi, Tanggal: k.tanggal, 'Presensi buka': k.jamBuka, 'Presensi tutup': k.jamTutup, Tempat: k.tempat, 'Jumlah terlibat': k.jumlahTerlibat, 'Jumlah presensi': k.jumlahPresensi, 'Link presensi': link('presensi.html?k=' + encodeURIComponent(k.id)) }; }); }
+  function libatRows(list) {
+    return list.map(function (l) {
+      var k = D().kegiatan.filter(function (x) { return x.id === l.kegiatanId; })[0] || {};
+      var x = refData(l);
+      return { Kegiatan: k.judul || '', Prodi: k.prodi || '', Tanggal: k.tanggal || '', Nama: l.tipe === 'dosen' ? x.nama : namaPakar(x), Jenis: l.tipe === 'dosen' ? 'Dosen' : 'Pakar/Narsum', Peran: l.peran };
+    });
+  }
+  function exportSemua() {
+    if (!window.XLSX) return R.toast('Komponen Excel belum termuat, coba lagi', true);
+    var wb = XLSX.utils.book_new();
+    var sheets = [['Dosen', dosenRows(D().dosen)], ['Pakar Narasumber', orangRows(D().orang)], ['Kegiatan', kegRows(D().kegiatan)], ['Keterlibatan', libatRows(D().terlibat)], ['Tutor', tutorRows()]];
+    sheets.forEach(function (x) { XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(x[1].length ? x[1] : [{ Keterangan: 'Belum ada data' }]), x[0]); });
+    XLSX.writeFile(wb, 'Repodi - Semua data ' + (D().waktu || '').slice(0, 10) + '.xlsx');
+  }
+  function refData(l) {
+    var src = l.tipe === 'dosen' ? D().dosen : D().orang;
+    return src.filter(function (r) { return r.id === l.refId; })[0] || {};
   }
 
   function pillStatus(s) { return '<span class="pill ' + (s === 'Dibuka' ? 'ok' : s === 'Ditutup' ? 'grey' : 'warn') + '">Presensi ' + esc((s || '').toLowerCase()) + '</span>'; }
@@ -147,22 +194,21 @@
       '<div class="fg">' + PRODI.map(function (p) { var v = d.prodi[p].tutor; return '<label class="f">' + esc(p) + '<input name="' + esc(p) + '" inputmode="numeric" value="' + (v == null ? '' : v) + '"></label>'; }).join('') + '</div>',
       { submit: 'Simpan', onSubmit: async function (f) {
         var data = {}; PRODI.forEach(function (p) { data[p] = val(f, p); });
-        await R.call('tutorSave', { masa: val(f, 'masa'), data: data }, true); R.toast('Jumlah tutor disimpan'); viewBeranda();
+        await write('tutorSave', { masa: val(f, 'masa'), data: data }); R.toast('Jumlah tutor disimpan'); viewBeranda();
       } });
   }
 
   /* ---------- PER PRODI ---------- */
-  async function viewProdi(p, d) {
-    loading('beranda');
+  function viewProdi(p) {
+    shell('beranda', '');
     try {
-      d = d || (await R.call('dashboard', {}, true)).data;
-      var res = await Promise.all([R.call('dosenList', {}, true), R.call('kegiatanList', {}, true)]);
+      var d = D().dash;
       var x = d.prodi[p]; if (!x) { location.hash = '#beranda'; return; }
-      var dosen = res[0].data.filter(function (r) { return r.prodi === p; });
-      var keg = res[1].data.filter(function (r) { return r.prodi === p; });
+      var dosen = D().dosen.filter(function (r) { return r.prodi === p; });
+      var keg = D().kegiatan.filter(function (r) { return r.prodi === p; });
       var diff = (x.tutor != null && x.tutorSebelum != null) ? (x.tutor - x.tutorSebelum) : null;
       var chips = '<a class="chip" style="text-decoration:none" href="#beranda">Semua</a>' + PRODI.map(function (q) { return '<a class="chip' + (q === p ? ' on' : '') + '" style="text-decoration:none" href="#prodi/' + esc(q) + '">' + esc(q) + '</a>'; }).join('');
-      $('#view').innerHTML = hero('beranda', 'Beranda · per prodi', esc((C.PRODI_NAMA || {})[p] || p) + ' (' + esc(p) + ')', 'Tutor, dosen, pakar, dan kegiatan khusus prodi ' + esc(p), '<div class="chips">' + chips + '</div>') +
+      $('#view').innerHTML = hero('beranda', 'Beranda · per prodi', esc((C.PRODI_NAMA || {})[p] || p) + ' (' + esc(p) + ')', 'Tutor, dosen, pakar, dan kegiatan khusus prodi ' + esc(p), '<div class="chips">' + chips + '</div><button class="btn sec" id="exPr">Export prodi ' + esc(p) + '</button>') +
         '<div class="grid g-2" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">' +
         '<div class="tutor"><div class="d1"></div><b style="font-size:15px">Tutor ' + esc(p) + '</b><span class="n">' + (x.tutor == null ? '–' : x.tutor) + '</span>' +
         '<div class="mini" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><small>Masa sebelumnya</small><b>' + (x.tutorSebelum == null ? '–' : x.tutorSebelum) + '</b></div><div><small>Perubahan</small><b>' + (diff == null ? '–' : (diff > 0 ? '+' : '') + diff) + '</b></div></div></div>' +
@@ -174,16 +220,22 @@
         (keg.length ? keg.slice(0, 5).map(function (k) { return '<div class="list-line" data-k="' + esc(k.id) + '" style="cursor:pointer"><b style="font-size:14px">' + esc(k.judul) + '</b><span class="hint">' + esc(R.tgl(k.tanggal)) + ' · ' + esc(k.statusPresensi) + '</span></div>'; }).join('') : '<span class="hint">Belum ada kegiatan.</span>') +
         '<span class="hint">' + keg.length + ' kegiatan tercatat</span></div></div>';
       bindKegLinks();
+      $('#exPr').onclick = function () {
+        if (!window.XLSX) return R.toast('Komponen Excel belum termuat, coba lagi', true);
+        var ids = keg.map(function (k) { return k.id; });
+        var wb = XLSX.utils.book_new();
+        [['Dosen', dosenRows(dosen)], ['Kegiatan', kegRows(keg)], ['Keterlibatan', libatRows(D().terlibat.filter(function (l) { return ids.indexOf(l.kegiatanId) >= 0; }))],
+         ['Tutor', tutorRows().filter(function (r) { return r.Prodi === p; })]].forEach(function (s2) {
+          XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(s2[1].length ? s2[1] : [{ Keterangan: 'Belum ada data' }]), s2[0]);
+        });
+        XLSX.writeFile(wb, 'Repodi - Prodi ' + p + '.xlsx');
+      };
     } catch (err) { fail(err); }
   }
 
   /* ---------- DOSEN ---------- */
-  async function viewDosen(reload) {
-    if (reload !== false || !S.cache.dosen) {
-      loading('dosen');
-      try { S.cache.dosen = (await R.call('dosenList', {}, true)).data; } catch (err) { return fail(err); }
-    }
-    var all = S.cache.dosen;
+  function viewDosen() {
+    var all = D().dosen;
     var q = S.dosenQ.toLowerCase();
     var list = all.filter(function (r) {
       return (S.dosenProdi === 'Semua' || r.prodi === S.dosenProdi) &&
@@ -208,7 +260,7 @@
     document.querySelectorAll('#pD [data-p]').forEach(function (b) { b.onclick = function () { S.dosenProdi = b.getAttribute('data-p'); viewDosen(false); }; });
     $('#addD').onclick = function () { dosenModal({}); };
     document.querySelectorAll('[data-ed]').forEach(function (b) { b.onclick = function () { dosenModal(all.filter(function (r) { return r.id === b.getAttribute('data-ed'); })[0]); }; });
-    $('#exD').onclick = function () { exportXlsx('Rekap Dosen', list.map(function (r) { return { Nama: r.nama, NIP: r.nip, Prodi: r.prodi, 'Mata kuliah diampu': r.mk, 'Terakhir diubah': r.diubah }; })); };
+    $('#exD').onclick = function () { exportXlsx('Rekap Dosen' + (S.dosenProdi !== 'Semua' ? ' ' + S.dosenProdi : ''), dosenRows(list)); };
   }
 
   function dosenModal(r) {
@@ -219,13 +271,13 @@
       '<label class="f">Mata kuliah diampu<textarea name="mk" placeholder="Pisahkan dengan koma, mis. Fisika Dasar, Optik">' + esc(r.mk || '') + '</textarea><span class="hint">Setiap perubahan tercatat di tab Log pada Google Sheet.</span></label>',
       { submit: 'Simpan', extra: r.id ? '<button type="button" class="btn danger" data-del style="margin-right:auto">Hapus</button>' : '',
         onSubmit: async function (f) {
-          await R.call('dosenSave', { data: { id: r.id, nama: val(f, 'nama'), nip: val(f, 'nip'), prodi: val(f, 'prodi'), mk: val(f, 'mk') } }, true);
+          await write('dosenSave', { data: { id: r.id, nama: val(f, 'nama'), nip: val(f, 'nip'), prodi: val(f, 'prodi'), mk: val(f, 'mk') } });
           R.toast('Data dosen disimpan'); viewDosen();
         } });
     var del = m.el.querySelector('[data-del]');
     if (del) del.onclick = async function () {
       if (!confirm('Hapus data ' + r.nama + '?')) return;
-      try { await R.call('dosenHapus', { id: r.id }, true); m.close(); R.toast('Data dihapus'); viewDosen(); } catch (err) { R.toast(err.message, true); }
+      try { await write('dosenHapus', { id: r.id }); m.close(); R.toast('Data dihapus'); viewDosen(); } catch (err) { R.toast(err.message, true); }
     };
   }
 
@@ -233,12 +285,8 @@
   function namaPakar(o) { return [o.gelarDepan, o.nama].filter(Boolean).join(' ') + (o.gelarBelakang ? ', ' + o.gelarBelakang : ''); }
   function mask(v) { v = String(v || ''); return v ? v.slice(0, 4) + '••••' + v.slice(-4) : '-'; }
 
-  async function viewPakar(reload) {
-    if (reload !== false || !S.cache.orang) {
-      loading('pakar');
-      try { S.cache.orang = (await R.call('orangList', {}, true)).data; } catch (err) { return fail(err); }
-    }
-    var all = S.cache.orang;
+  function viewPakar() {
+    var all = D().orang;
     var nVer = all.filter(function (o) { return o.status === 'Terverifikasi'; }).length;
     var nTung = all.length - nVer;
     var q = S.pakarQ.toLowerCase();
@@ -264,9 +312,7 @@
     qi.oninput = function () { S.pakarQ = qi.value; var pos = qi.selectionStart; viewPakar(false); var n = $('#qP'); n.focus(); n.setSelectionRange(pos, pos); };
     document.querySelectorAll('[data-t]').forEach(function (b) { b.onclick = function () { S.pakarTab = b.getAttribute('data-t'); viewPakar(false); }; });
     $('#cpP').onclick = function () { copy(link('narasumber.html'), 'Link form narasumber disalin'); };
-    $('#exP').onclick = function () {
-      exportXlsx('Data Pakar Narasumber', all.map(function (o) { return { 'Nama lengkap': namaPakar(o), Email: o.email, NIK: o.nik, 'NIP/NIDN': o.nipNidn, Institusi: o.institusi, Jabatan: o.jabatan, 'Bidang keahlian': o.bidang, WhatsApp: o.wa, 'Link CV': o.cv, Bank: o.bank, 'No. rekening': o.rekening, 'Nama pemilik rekening': o.namaRekening, Status: o.status, Diubah: o.diubah }; }));
-    };
+    $('#exP').onclick = function () { exportXlsx('Data Pakar Narasumber', orangRows(all)); };
     document.querySelectorAll('[data-det]').forEach(function (b) { b.onclick = function () { pakarModal(all.filter(function (o) { return o.id === b.getAttribute('data-det'); })[0]); }; });
   }
 
@@ -280,7 +326,7 @@
       { extra: '<button type="button" class="btn sec" data-fix>Minta perbaikan</button>' + (o.status !== 'Terverifikasi' ? '<button type="button" class="btn" data-ver>Verifikasi</button>' : '') });
     async function set(status, btn) {
       busy(btn, true);
-      try { await R.call('orangVerif', { id: o.id, status: status, catatan: m.el.querySelector('[name=cat]').value }, true); m.close(); R.toast(status === 'Terverifikasi' ? 'Data terverifikasi' : 'Ditandai perlu perbaikan'); viewPakar(); }
+      try { await write('orangVerif', { id: o.id, status: status, catatan: m.el.querySelector('[name=cat]').value }); m.close(); R.toast(status === 'Terverifikasi' ? 'Data terverifikasi' : 'Ditandai perlu perbaikan'); viewPakar(); }
       catch (err) { R.toast(err.message, true); busy(btn, false); }
     }
     var v = m.el.querySelector('[data-ver]'); if (v) v.onclick = function () { set('Terverifikasi', v); };
@@ -288,20 +334,22 @@
   }
 
   /* ---------- KEGIATAN ---------- */
-  async function viewKegiatan(id) {
-    loading('kegiatan');
+  function viewKegiatan(id) {
     try {
-      var list = (await R.call('kegiatanList', {}, true)).data;
-      S.cache.keg = list;
+      var list = D().kegiatan;
       id = id || (list[0] && list[0].id);
-      var det = id ? await R.call('kegiatanDetail', { id: id }, true) : null;
+      var kk = list.filter(function (k) { return k.id === id; })[0];
+      var det = kk ? { data: kk, terlibat: D().terlibat.filter(function (l) { return l.kegiatanId === id; }).map(function (l) {
+        var x = refData(l); return Object.assign({}, l, { data: x, nama: l.tipe === 'dosen' ? (x.nama || '(dosen dihapus)') : (namaPakar(x) || '(data dihapus)') });
+      }) } : null;
       var listHtml = list.length ? list.map(function (k) { return kegItem(k, k.id === id); }).join('') : '<div class="empty">Belum ada kegiatan.</div>';
       var right = det ? kegDetailHtml(det.data, det.terlibat) : '<div class="empty">Pilih atau tambahkan kegiatan.</div>';
       shell('kegiatan',
-        hero('kegiatan', 'Webinar, reviu, dan lainnya', 'Kegiatan', list.length + ' kegiatan tercatat', '<button class="btn" id="addK">+ Kegiatan baru</button>') +
+        hero('kegiatan', 'Webinar, reviu, dan lainnya', 'Kegiatan', list.length + ' kegiatan tercatat', '<button class="btn sec" id="exKL">Export daftar kegiatan</button><button class="btn" id="addK">+ Kegiatan baru</button>') +
         '<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start"><div style="flex:1 1 280px;min-width:0;display:flex;flex-direction:column;gap:8px">' + listHtml + '</div>' +
         '<div style="flex:3 1 480px;min-width:0;display:flex;flex-direction:column;gap:16px" id="kdet">' + right + '</div></div>');
       $('#addK').onclick = function () { kegModal({}); };
+      $('#exKL').onclick = function () { exportXlsx('Daftar Kegiatan', kegRows(list)); };
       bindKegLinks();
       if (det) bindKegDetail(det.data, det.terlibat);
     } catch (err) { fail(err); }
@@ -336,13 +384,13 @@
     document.querySelectorAll('[data-lp]').forEach(function (s) {
       s.onchange = async function () {
         var l = terlibat.filter(function (x) { return x.id === s.getAttribute('data-lp'); })[0];
-        try { await R.call('libatSave', { data: { id: l.id, kegiatanId: k.id, tipe: l.tipe, refId: l.refId, peran: s.value } }, true); R.toast('Peran diperbarui'); } catch (err) { R.toast(err.message, true); }
+        try { await write('libatSave', { data: { id: l.id, kegiatanId: k.id, tipe: l.tipe, refId: l.refId, peran: s.value } }); R.toast('Peran diperbarui'); } catch (err) { R.toast(err.message, true); }
       };
     });
     document.querySelectorAll('[data-lx]').forEach(function (b) {
       b.onclick = async function () {
         if (!confirm('Hapus orang ini dari kegiatan?')) return;
-        try { await R.call('libatHapus', { id: b.getAttribute('data-lx') }, true); viewKegiatan(k.id); } catch (err) { R.toast(err.message, true); }
+        try { await write('libatHapus', { id: b.getAttribute('data-lx') }); viewKegiatan(k.id); } catch (err) { R.toast(err.message, true); }
       };
     });
     $('#exL').onclick = function () {
@@ -376,21 +424,20 @@
       '<span class="hint">Form presensi hanya bisa diisi di antara jam buka dan tutup (WIB).</span>',
       { submit: 'Simpan', extra: k.id ? '<button type="button" class="btn danger" data-del style="margin-right:auto">Hapus</button>' : '',
         onSubmit: async function (f) {
-          var r = await R.call('kegiatanSave', { data: { id: k.id, judul: val(f, 'judul'), prodi: val(f, 'prodi'), tanggal: val(f, 'tanggal'), jamBuka: val(f, 'jamBuka'), jamTutup: val(f, 'jamTutup'), tempat: val(f, 'tempat') } }, true);
+          var r = await write('kegiatanSave', { data: { id: k.id, judul: val(f, 'judul'), prodi: val(f, 'prodi'), tanggal: val(f, 'tanggal'), jamBuka: val(f, 'jamBuka'), jamTutup: val(f, 'jamTutup'), tempat: val(f, 'tempat') } });
           R.toast('Kegiatan disimpan'); location.hash = '#kegiatan/' + r.data.id; if (k.id) viewKegiatan(k.id);
         } });
     var del = m.el.querySelector('[data-del]');
     if (del) del.onclick = async function () {
       if (!confirm('Hapus kegiatan "' + k.judul + '"? Data presensinya tetap tersimpan di Sheet.')) return;
-      try { await R.call('kegiatanHapus', { id: k.id }, true); m.close(); location.hash = '#kegiatan'; viewKegiatan(); } catch (err) { R.toast(err.message, true); }
+      try { await write('kegiatanHapus', { id: k.id }); m.close(); location.hash = '#kegiatan'; viewKegiatan(); } catch (err) { R.toast(err.message, true); }
     };
   }
 
-  async function libatModal(k) {
+  function libatModal(k) {
     try {
-      var res = await Promise.all([R.call('orangList', {}, true), R.call('dosenList', {}, true)]);
-      var orang = res[0].data.filter(function (o) { return o.status === 'Terverifikasi'; });
-      var dosen = res[1].data;
+      var orang = D().orang.filter(function (o) { return o.status === 'Terverifikasi'; });
+      var dosen = D().dosen;
       var opts = '<optgroup label="Pakar / Narasumber (terverifikasi)">' + orang.map(function (o) { return '<option value="orang|' + esc(o.id) + '">' + esc(namaPakar(o)) + ' — ' + esc(o.institusi) + '</option>'; }).join('') + '</optgroup>' +
         '<optgroup label="Dosen">' + dosen.map(function (d) { return '<option value="dosen|' + esc(d.id) + '">' + esc(d.nama) + ' — ' + esc(d.prodi) + '</option>'; }).join('') + '</optgroup>';
       modal('Pilih orang untuk kegiatan',
@@ -398,7 +445,7 @@
         '<label class="f">Peran<select name="peran"><option>Narasumber</option><option>Moderator</option><option>Pakar</option><option>Reviewer</option><option>Ahli</option><option>Panitia</option><option>Lainnya</option></select></label>',
         { submit: 'Tambahkan', onSubmit: async function (f) {
           var v = val(f, 'ref').split('|'); if (!v[1]) throw new Error('Pilih orang dulu.');
-          await R.call('libatSave', { data: { kegiatanId: k.id, tipe: v[0], refId: v[1], peran: val(f, 'peran') } }, true);
+          await write('libatSave', { data: { kegiatanId: k.id, tipe: v[0], refId: v[1], peran: val(f, 'peran') } });
           R.toast('Ditambahkan'); viewKegiatan(k.id);
         } });
     } catch (err) { R.toast(err.message, true); }
@@ -410,16 +457,33 @@
   }
 
   /* ---------- router ---------- */
-  function route() {
-    if (!loggedIn()) return renderLogin();
-    document.body.classList.add('in');
+  function render() {
     var h = (location.hash || '#beranda').slice(1).split('/');
-    window.scrollTo(0, 0);
     if (h[0] === 'dosen') return viewDosen();
     if (h[0] === 'pakar') return viewPakar();
     if (h[0] === 'kegiatan') return viewKegiatan(h[1] ? decodeURIComponent(h[1]) : null);
-    if (h[0] === 'prodi' && h[1]) return viewProdi(decodeURIComponent(h[1]), S.cache.dash);
+    if (h[0] === 'prodi' && h[1]) return viewProdi(decodeURIComponent(h[1]));
     return viewBeranda();
+  }
+  async function route() {
+    if (!loggedIn()) return renderLogin();
+    document.body.classList.add('in');
+    window.scrollTo(0, 0);
+    if (!S.data) { var cached = fromSession(); if (cached) { S.data = cached; S.at = 0; } }
+    if (!S.data) {
+      var a = (location.hash || '#beranda').slice(1).split('/')[0];
+      loading(['dosen', 'pakar', 'kegiatan'].indexOf(a) >= 0 ? a : 'beranda');
+      try { await refresh(); } catch (err) { return fail(err); }
+    }
+    render();
+    // perbarui diam-diam kalau data sudah lebih dari 1 menit
+    if (Date.now() - S.at > 60000) {
+      var before = JSON.stringify(S.data);
+      refresh().then(function () {
+        var busyNow = document.querySelector('.modal') || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
+        if (!busyNow && JSON.stringify(S.data) !== before) render();
+      }).catch(function () {});
+    }
   }
   window.addEventListener('hashchange', route);
   route();

@@ -44,7 +44,13 @@ function setup() {
   Logger.log('Password admin awal: repodi2026 (ganti di Project Settings > Script properties).');
 }
 
+var DB = null;
 function db_() {
+  if (DB) return DB;
+  DB = dbOpen_();
+  return DB;
+}
+function dbOpen_() {
   var ss = null;
   try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
   if (ss) return ss;
@@ -83,6 +89,7 @@ var PUBLIC = {
 };
 
 var ADMIN = {
+  semua: function () { return { ok: true, snap: semua_() }; },
   dashboard: dashboard_,
   dosenList: function () { return { ok: true, data: rows_('Dosen') }; },
   dosenSave: dosenSave_,
@@ -101,13 +108,29 @@ var ADMIN = {
   gantiPassword: gantiPassword_
 };
 
+var WRITES = ['dosenSave', 'dosenHapus', 'orangVerif', 'kegiatanSave', 'kegiatanHapus', 'libatSave', 'libatHapus', 'tutorSave'];
+
+function semua_() {
+  return {
+    dash: dashboard_().data,
+    dosen: rows_('Dosen'),
+    orang: rows_('Orang'),
+    kegiatan: kegiatanDenganJumlah_(),
+    terlibat: rows_('Keterlibatan'),
+    tutor: rows_('Tutor'),
+    waktu: now_()
+  };
+}
+
 function route_(p) {
   try {
     var a = p.action;
     if (PUBLIC[a]) return PUBLIC[a](p);
     if (ADMIN[a]) {
       if (!cekToken_(p.token)) return { ok: false, error: 'Sesi habis, silakan login lagi.', auth: false };
-      return ADMIN[a](p);
+      var res = ADMIN[a](p);
+      if (res && res.ok && WRITES.indexOf(a) >= 0) res.snap = semua_();
+      return res;
     }
     return { ok: false, error: 'Aksi tidak dikenal.' };
   } catch (err) {
@@ -141,19 +164,23 @@ function gantiPassword_(p) {
 
 /* ===================== HELPER DATA ===================== */
 
-function sheet_(name) { return db_().getSheetByName(name); }
+var SH = {};
+function sheet_(name) { return SH[name] || (SH[name] = db_().getSheetByName(name)); }
 
+var MEMO = {};
 function rows_(name) {
+  if (MEMO[name]) return MEMO[name].map(function (o) { return Object.assign({}, o); });
   var sh = sheet_(name);
   var head = SHEETS[name];
   var n = sh.getLastRow();
-  if (n < 2) return [];
+  if (n < 2) { MEMO[name] = []; return []; }
   var vals = sh.getRange(2, 1, n - 1, head.length).getDisplayValues();
-  return vals.filter(function (r) { return r[0] !== ''; }).map(function (r) {
+  MEMO[name] = vals.filter(function (r) { return r[0] !== ''; }).map(function (r) {
     var o = {};
     head.forEach(function (h, i) { o[h] = r[i]; });
     return o;
   });
+  return MEMO[name].map(function (o) { return Object.assign({}, o); });
 }
 
 function findRow_(name, id) {
@@ -166,6 +193,7 @@ function findRow_(name, id) {
 }
 
 function write_(name, obj) {
+  delete MEMO[name];
   var sh = sheet_(name);
   var head = SHEETS[name];
   var row = head.map(function (h) { return obj[h] == null ? '' : String(obj[h]); });
@@ -178,7 +206,7 @@ function hapus_(name, id) {
   var lock = LockService.getScriptLock(); lock.waitLock(10000);
   try {
     var at = findRow_(name, id);
-    if (at > 0) { sheet_(name).deleteRow(at); log_(name, id, 'hapus', ''); }
+    if (at > 0) { sheet_(name).deleteRow(at); delete MEMO[name]; log_(name, id, 'hapus', ''); }
     return { ok: true };
   } finally { lock.releaseLock(); }
 }
@@ -309,6 +337,7 @@ function kegiatanHapus_(p) {
   try {
     var at = findRow_('Kegiatan', p.id);
     if (at > 0) sheet_('Kegiatan').deleteRow(at);
+    delete MEMO.Kegiatan; delete MEMO.Keterlibatan;
     var sh = sheet_('Keterlibatan');
     for (var r = sh.getLastRow(); r >= 2; r--) if (sh.getRange(r, 2).getDisplayValue() === p.id) sh.deleteRow(r);
     log_('Kegiatan', p.id, 'hapus', '(data presensi tetap disimpan)');
