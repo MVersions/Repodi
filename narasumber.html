@@ -7,11 +7,19 @@
 <meta name="robots" content="noindex, nofollow">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="assets/style.css?v=3">
-<link rel="stylesheet" href="assets/form.css?v=3">
+<link rel="stylesheet" href="assets/style.css?v=4">
+<link rel="stylesheet" href="assets/form.css?v=4">
 </head>
 <body>
-<div class="fpage">
+<div class="login" id="intro">
+  <div class="box">
+    <div class="wordmark"><small>FKIP Universitas Terbuka</small><b>Data Narasumber<i>.</i></b></div>
+    <p class="hint" style="font-size:14px;line-height:1.6;margin:0">Untuk narasumber, pakar, ahli, dan reviewer kegiatan FKIP UT. Isi sekali, dipakai untuk kegiatan berikutnya.</p>
+    <button type="button" class="btn" id="mulai" style="min-height:48px">Isi form →</button>
+    <span class="hint">Sudah pernah mengisi? Cukup masukkan email, data lama akan muncul.</span>
+  </div>
+</div>
+<div class="fpage hidden" id="formPage">
 <div class="fwrap">
 <aside class="fside">
   <div class="d1"></div><div class="d2"></div>
@@ -62,11 +70,16 @@
 </div>
 </div>
 </div>
-<script src="assets/config.js?v=3"></script>
-<script src="assets/api.js?v=3"></script>
+<script src="assets/config.js?v=4"></script>
+<script src="assets/api.js?v=4"></script>
 <script>
 (function () {
   var R = window.Repodi, f = document.getElementById('f'), saved = {};
+  document.getElementById('mulai').onclick = function () {
+    document.getElementById('intro').classList.add('hidden');
+    document.getElementById('formPage').classList.remove('hidden');
+    window.scrollTo(0, 0); f.elements.email.focus();
+  };
   function v(n) { return (f.elements[n].value || '').trim(); }
   function info(id, t) { document.getElementById(id).textContent = t || ''; }
   document.getElementById('cek').onclick = async function () {
