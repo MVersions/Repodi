@@ -10,7 +10,16 @@
  */
 
 var TZ = 'Asia/Jakarta';
-var PRODI = ['PAI', 'TPEN', 'PFisika'];
+var DEFAULTS = {
+  prodi: [{ kode: 'PAI', nama: 'Pendidikan Agama Islam', aktif: true },
+          { kode: 'TPEN', nama: 'Teknologi Pendidikan', aktif: true },
+          { kode: 'PFisika', nama: 'Pendidikan Fisika', aktif: true }],
+  peran: ['Narasumber', 'Moderator', 'Pakar', 'Reviewer', 'Ahli', 'Panitia', 'Lainnya'],
+  statusPeserta: ['Mahasiswa UT', 'Guru', 'Dosen', 'Umum'],
+  defaultKegiatan: { jamBuka: '08:00', jamTutup: '12:00', tempat: 'Zoom' },
+  bank: ['BRI', 'BNI', 'Mandiri', 'BTN', 'BSI', 'BCA', 'CIMB Niaga', 'Bank Jatim', 'Bank Jateng', 'Bank DKI', 'bjb'],
+  namaAdmin: 'Tia'
+};
 
 var SHEETS = {
   Dosen: ['id', 'nama', 'nip', 'prodi', 'mk', 'diubah'],
@@ -20,8 +29,79 @@ var SHEETS = {
   Keterlibatan: ['id', 'kegiatanId', 'tipe', 'refId', 'peran'],
   Presensi: ['id', 'kegiatanId', 'waktu', 'nama', 'email', 'wa', 'status', 'nim', 'prodi', 'instansi'],
   Tutor: ['id', 'masa', 'prodi', 'jumlah', 'diubah'],
-  Log: ['waktu', 'tabel', 'dataId', 'aksi', 'detail', 'oleh']
+  Log: ['waktu', 'tabel', 'dataId', 'aksi', 'detail', 'oleh'],
+  Pengaturan: ['id', 'nilai', 'diubah']
 };
+
+/* ===================== PENGATURAN ===================== */
+
+function sheetPengaturan_() {
+  var sh = sheet_('Pengaturan');
+  if (!sh) {
+    sh = db_().insertSheet('Pengaturan');
+    sh.getRange(1, 1, 1, 3).setValues([SHEETS.Pengaturan]).setFontWeight('bold').setBackground('#E1F1E8');
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, sh.getMaxRows(), 3).setNumberFormat('@');
+    SH.Pengaturan = sh;
+  }
+  return sh;
+}
+
+function pengaturan_() {
+  sheetPengaturan_();
+  var out = JSON.parse(JSON.stringify(DEFAULTS));
+  rows_('Pengaturan').forEach(function (r) {
+    if (!DEFAULTS.hasOwnProperty(r.id)) return;
+    try { out[r.id] = JSON.parse(r.nilai); } catch (e) {}
+  });
+  return out;
+}
+function prodiAktif_() { return pengaturan_().prodi.filter(function (p) { return p.aktif; }).map(function (p) { return p.kode; }); }
+function prodiSemua_() { return pengaturan_().prodi.map(function (p) { return p.kode; }); }
+
+function pengaturanSave_(p) {
+  var key = p.kunci, v = p.nilai;
+  if (!DEFAULTS.hasOwnProperty(key)) return { ok: false, error: 'Pengaturan tidak dikenal.' };
+  function daftar(arr, max) {
+    if (!Array.isArray(arr)) return null;
+    var seen = {}, out = [];
+    arr.forEach(function (x) { x = clean_(x, 60); if (x && !seen[x.toLowerCase()]) { seen[x.toLowerCase()] = 1; out.push(x); } });
+    return out.slice(0, max || 50);
+  }
+  if (key === 'prodi') {
+    if (!Array.isArray(v)) return { ok: false, error: 'Format prodi tidak valid.' };
+    var lama = pengaturan_().prodi, kode = {};
+    v = v.map(function (x) { return { kode: clean_(x.kode, 20).replace(/\s+/g, ''), nama: clean_(x.nama, 120), aktif: !!x.aktif }; });
+    for (var i = 0; i < v.length; i++) {
+      if (!v[i].kode || !v[i].nama) return { ok: false, error: 'Kode dan nama prodi wajib diisi.' };
+      if (kode[v[i].kode.toLowerCase()]) return { ok: false, error: 'Kode prodi ' + v[i].kode + ' dobel.' };
+      kode[v[i].kode.toLowerCase()] = 1;
+    }
+    var hilang = lama.filter(function (x) { return !kode[x.kode.toLowerCase()]; });
+    if (hilang.length) return { ok: false, error: 'Prodi tidak bisa dihapus, cukup dinonaktifkan: ' + hilang.map(function (x) { return x.kode; }).join(', ') };
+    if (!v.some(function (x) { return x.aktif; })) return { ok: false, error: 'Minimal satu prodi harus aktif.' };
+  } else if (key === 'peran' || key === 'statusPeserta' || key === 'bank') {
+    v = daftar(v);
+    if (!v || !v.length) return { ok: false, error: 'Daftar tidak boleh kosong.' };
+  } else if (key === 'defaultKegiatan') {
+    v = v || {};
+    v = { jamBuka: /^\d{2}:\d{2}$/.test(v.jamBuka || '') ? v.jamBuka : '08:00', jamTutup: /^\d{2}:\d{2}$/.test(v.jamTutup || '') ? v.jamTutup : '12:00', tempat: clean_(v.tempat, 100) || 'Zoom' };
+  } else if (key === 'namaAdmin') {
+    v = clean_(v, 40) || 'Admin';
+  }
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    sheetPengaturan_();
+    write_('Pengaturan', { id: key, nilai: JSON.stringify(v), diubah: now_() });
+    log_('Pengaturan', key, 'ubah', JSON.stringify(v).slice(0, 300));
+    return { ok: true };
+  } finally { lock.releaseLock(); }
+}
+
+function pengaturanPublik_() {
+  var s = pengaturan_();
+  return { ok: true, data: { prodi: s.prodi.filter(function (p) { return p.aktif; }), statusPeserta: s.statusPeserta, bank: s.bank } };
+}
 
 /* ===================== SETUP ===================== */
 
@@ -85,6 +165,7 @@ var PUBLIC = {
   presensi: kirimPresensi_,
   cekEmail: cekEmail_,
   kirimOrang: kirimOrang_,
+  pengaturanPublik: pengaturanPublik_,
   login: login_
 };
 
@@ -105,10 +186,11 @@ var ADMIN = {
   presensiList: function (p) { return { ok: true, data: rows_('Presensi').filter(function (r) { return r.kegiatanId === p.kegiatanId; }) }; },
   tutorSave: tutorSave_,
   logList: function () { return { ok: true, data: rows_('Log').slice(-200).reverse() }; },
-  gantiPassword: gantiPassword_
+  gantiPassword: gantiPassword_,
+  pengaturanSave: pengaturanSave_
 };
 
-var WRITES = ['dosenSave', 'dosenHapus', 'orangVerif', 'kegiatanSave', 'kegiatanHapus', 'libatSave', 'libatHapus', 'tutorSave'];
+var WRITES = ['pengaturanSave', 'dosenSave', 'dosenHapus', 'orangVerif', 'kegiatanSave', 'kegiatanHapus', 'libatSave', 'libatHapus', 'tutorSave'];
 
 function semua_() {
   return {
@@ -118,6 +200,7 @@ function semua_() {
     kegiatan: kegiatanDenganJumlah_(),
     terlibat: rows_('Keterlibatan'),
     tutor: rows_('Tutor'),
+    pengaturan: pengaturan_(),
     waktu: now_()
   };
 }
@@ -228,7 +311,7 @@ function dosenSave_(p) {
   var d = p.data || {};
   var nama = clean_(d.nama, 150);
   if (!nama) return { ok: false, error: 'Nama dosen wajib diisi.' };
-  if (PRODI.indexOf(d.prodi) < 0) return { ok: false, error: 'Prodi tidak valid.' };
+  if (prodiSemua_().indexOf(d.prodi) < 0) return { ok: false, error: 'Prodi tidak valid.' };
   var lock = LockService.getScriptLock(); lock.waitLock(10000);
   try {
     var isNew = !d.id;
@@ -316,15 +399,16 @@ function kegiatanSave_(p) {
   var d = p.data || {};
   var judul = clean_(d.judul, 200);
   if (!judul) return { ok: false, error: 'Judul kegiatan wajib diisi.' };
-  if (PRODI.indexOf(d.prodi) < 0) return { ok: false, error: 'Prodi tidak valid.' };
+  if (prodiSemua_().indexOf(d.prodi) < 0) return { ok: false, error: 'Prodi tidak valid.' };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d.tanggal || '')) return { ok: false, error: 'Tanggal wajib diisi.' };
   var lock = LockService.getScriptLock(); lock.waitLock(10000);
   try {
     var lama = d.id ? rows_('Kegiatan').filter(function (r) { return r.id === d.id; })[0] : null;
+    var def = pengaturan_().defaultKegiatan;
     var o = { id: d.id || newId_('K'), judul: judul, prodi: d.prodi, tanggal: d.tanggal,
-              jamBuka: /^\d{2}:\d{2}$/.test(d.jamBuka || '') ? d.jamBuka : '08:00',
-              jamTutup: /^\d{2}:\d{2}$/.test(d.jamTutup || '') ? d.jamTutup : '12:00',
-              tempat: clean_(d.tempat, 100) || 'Zoom', pendaftaran: d.pendaftaran ? 'ya' : '',
+              jamBuka: /^\d{2}:\d{2}$/.test(d.jamBuka || '') ? d.jamBuka : def.jamBuka,
+              jamTutup: /^\d{2}:\d{2}$/.test(d.jamTutup || '') ? d.jamTutup : def.jamTutup,
+              tempat: clean_(d.tempat, 100) || def.tempat, pendaftaran: d.pendaftaran ? 'ya' : '',
               dibuat: lama ? lama.dibuat : now_() };
     write_('Kegiatan', o);
     log_('Kegiatan', o.id, lama ? 'ubah' : 'tambah', judul);
@@ -401,7 +485,9 @@ function libatSave_(p) {
 function kegiatanPublik_(p) {
   var k = rows_('Kegiatan').filter(function (r) { return r.id === p.id; })[0];
   if (!k) return { ok: false, error: 'Kegiatan tidak ditemukan. Cek kembali link presensi.' };
-  return { ok: true, data: { judul: k.judul, prodi: k.prodi, tanggal: k.tanggal, jamBuka: k.jamBuka, jamTutup: k.jamTutup, tempat: k.tempat, status: statusPresensi_(k) } };
+  var set = pengaturan_();
+  var pr = set.prodi.filter(function (x) { return x.kode === k.prodi; })[0];
+  return { ok: true, data: { judul: k.judul, prodi: k.prodi, prodiNama: pr ? pr.nama : k.prodi, tanggal: k.tanggal, jamBuka: k.jamBuka, jamTutup: k.jamTutup, tempat: k.tempat, status: statusPresensi_(k), statusPeserta: set.statusPeserta } };
 }
 
 function kirimPresensi_(p) {
@@ -414,7 +500,7 @@ function kirimPresensi_(p) {
   var nama = clean_(d.nama, 150);
   if (!nama) return { ok: false, error: 'Nama wajib diisi.' };
   if (!validEmail_(email)) return { ok: false, error: 'Format email tidak valid.' };
-  var status = ['Mahasiswa UT', 'Guru', 'Dosen', 'Umum'].indexOf(d.status) >= 0 ? d.status : '';
+  var status = pengaturan_().statusPeserta.indexOf(d.status) >= 0 ? d.status : '';
   if (!status) return { ok: false, error: 'Status wajib dipilih.' };
   if (status === 'Mahasiswa UT' && (!digits_(d.nim) || !clean_(d.prodi))) return { ok: false, error: 'NIM dan prodi wajib diisi untuk mahasiswa UT.' };
   var lock = LockService.getScriptLock(); lock.waitLock(10000);
@@ -434,7 +520,7 @@ function tutorSave_(p) {
   var lock = LockService.getScriptLock(); lock.waitLock(10000);
   try {
     var semua = rows_('Tutor');
-    PRODI.forEach(function (pr) {
+    prodiSemua_().forEach(function (pr) {
       var n = parseInt(digits_((p.data || {})[pr]), 10);
       if (isNaN(n)) return;
       var ada = semua.filter(function (r) { return r.masa === masa && r.prodi === pr; })[0];
@@ -456,7 +542,7 @@ function dashboard_() {
   var keg = kegiatanDenganJumlah_();
   var lib = rows_('Keterlibatan');
   var per = {};
-  PRODI.forEach(function (pr) {
+  prodiSemua_().forEach(function (pr) {
     var t = tutor.filter(function (r) { return r.masa === masaNow && r.prodi === pr; })[0];
     var tp = tutor.filter(function (r) { return r.masa === masaPrev && r.prodi === pr; })[0];
     var kegPr = keg.filter(function (k) { return k.prodi === pr; });

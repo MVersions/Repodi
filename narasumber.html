@@ -7,16 +7,42 @@
 <meta name="robots" content="noindex, nofollow">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="assets/style.css?v=4">
-<link rel="stylesheet" href="assets/form.css?v=4">
+<link rel="stylesheet" href="assets/style.css?v=5">
+<link rel="stylesheet" href="assets/form.css?v=5">
 </head>
 <body>
-<div class="login" id="intro">
-  <div class="box">
-    <div class="wordmark"><small>FKIP Universitas Terbuka</small><b>Data Narasumber<i>.</i></b></div>
-    <p class="hint" style="font-size:14px;line-height:1.6;margin:0">Untuk narasumber, pakar, ahli, dan reviewer kegiatan FKIP UT. Isi sekali, dipakai untuk kegiatan berikutnya.</p>
-    <button type="button" class="btn" id="mulai" style="min-height:48px">Isi form →</button>
-    <span class="hint">Sudah pernah mengisi? Cukup masukkan email, data lama akan muncul.</span>
+<div class="intro-page" id="intro">
+  <div class="bg1"></div><div class="bg2"></div>
+  <div class="intro">
+    <div class="art" aria-hidden="true">
+      <div class="c1"></div><div class="c2"></div>
+      <svg class="ill" viewBox="0 0 320 300" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <ellipse cx="160" cy="272" rx="118" ry="12" fill="rgba(0,0,0,.12)"/>
+        <rect x="56" y="196" width="150" height="26" rx="6" fill="#E8A33D"/>
+        <rect x="64" y="172" width="138" height="26" rx="6" fill="#FFFFFF"/>
+        <rect x="72" y="200" width="6" height="18" rx="2" fill="#1E2B25" opacity=".25"/>
+        <rect x="74" y="176" width="6" height="18" rx="2" fill="#2F7D5B" opacity=".5"/>
+        <rect x="70" y="222" width="140" height="28" rx="6" fill="#1F5C42"/>
+        <rect x="82" y="226" width="6" height="20" rx="2" fill="#E8A33D"/>
+        <g transform="translate(206 96)">
+          <rect x="-4" y="70" width="8" height="96" rx="4" fill="#E6F4EC"/>
+          <rect x="-34" y="160" width="68" height="12" rx="6" fill="#E6F4EC"/>
+          <path d="M-30 40c0 20 13 34 30 34s30-14 30-34" stroke="#E6F4EC" stroke-width="7" stroke-linecap="round"/>
+          <rect x="-20" y="-30" width="40" height="78" rx="20" fill="#FFFFFF"/>
+          <path d="M-20 0h40M-20 14h40M-20 28h40" stroke="#CFE1D6" stroke-width="3"/>
+        </g>
+        <path d="M58 70l7 15 16 2-12 11 3 16-14-8-14 8 3-16-12-11 16-2z" fill="#E8A33D"/>
+        <path d="M262 30l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z" fill="#FFFFFF" opacity=".9"/>
+        <circle cx="118" cy="120" r="5" fill="#FFFFFF" opacity=".8"/>
+        <circle cx="282" cy="150" r="7" fill="#E8A33D" opacity=".85"/>
+        <path d="M110 46c18-14 46-14 64 0" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" opacity=".55"/>
+        <path d="M122 60c10-8 28-8 40 0" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" opacity=".55"/>
+      </svg>
+    </div>
+    <div class="txt">
+      <div><small>FKIP Universitas Terbuka</small><h1>Data<br>Narasumber<i>.</i></h1></div>
+      <button type="button" class="btn" id="mulai">Isi form →</button>
+    </div>
   </div>
 </div>
 <div class="fpage hidden" id="formPage">
@@ -55,7 +81,7 @@
   <section class="fcard">
     <div class="fh"><span class="num">3</span><h2>Data rekening</h2></div>
     <div class="g3"><label class="f">Bank *<input name="bank" list="banks" placeholder="Pilih / ketik bank"></label><label class="f">No. rekening *<input name="rekening" inputmode="numeric" placeholder="Nomor"><span class="hint" id="rekInfo"></span></label><label class="f">Nama pemilik rekening *<input name="namaRekening" placeholder="Sesuai buku tabungan"></label></div>
-    <datalist id="banks"><option>BRI</option><option>BNI</option><option>Mandiri</option><option>BTN</option><option>BSI</option><option>BCA</option><option>CIMB Niaga</option><option>Bank Jatim</option><option>Bank Jateng</option><option>Bank DKI</option><option>bjb</option></datalist>
+    <datalist id="banks"></datalist>
   </section>
 
   <div class="fsubmit"><span class="hint">Kolom bertanda * wajib diisi.</span><button class="btn big-btn" id="kirim">Kirim data →</button></div>
@@ -70,11 +96,14 @@
 </div>
 </div>
 </div>
-<script src="assets/config.js?v=4"></script>
-<script src="assets/api.js?v=4"></script>
+<script src="assets/config.js?v=5"></script>
+<script src="assets/api.js?v=5"></script>
 <script>
 (function () {
   var R = window.Repodi, f = document.getElementById('f'), saved = {};
+  R.call('pengaturanPublik', {}).then(function (r) {
+    document.getElementById('banks').innerHTML = (r.data.bank || []).map(function (b) { return '<option>' + R.esc(b) + '</option>'; }).join('');
+  }).catch(function () {});
   document.getElementById('mulai').onclick = function () {
     document.getElementById('intro').classList.add('hidden');
     document.getElementById('formPage').classList.remove('hidden');

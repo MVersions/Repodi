@@ -36,7 +36,7 @@
 .note svg{flex:none}
 .fsubmit{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
 .big-btn{font-size:16px;padding:14px 36px;min-height:52px;border-radius:14px}
-.radios{display:grid;grid-template-columns:minmax(160px,1.3fr) repeat(3,minmax(0,1fr));gap:10px}
+.radios{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .radios label{white-space:nowrap;display:flex;align-items:center;gap:8px;border:1px solid var(--line2);background:#fff;border-radius:12px;padding:10px 12px;min-height:46px;font-size:13px;font-weight:600;cursor:pointer}
 .radios label:has(input:checked){border:2px solid var(--green);background:var(--soft)}
 .radios input{width:18px;min-height:18px;accent-color:var(--green);margin:0}
@@ -55,6 +55,24 @@
   .g3.g-nama{grid-template-columns:repeat(2,minmax(0,1fr))}
   .g3.g-nama label:nth-child(2){grid-column:1/-1;order:-1}
   .radios{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .intro{grid-template-columns:1fr!important}
+  .intro .art{min-height:200px!important}
+  .intro .txt h1{font-size:34px!important}
   .radios label{padding:10px}
   .fsubmit .btn{width:100%}
 }
+
+/* kartu pembuka narasumber */
+.intro-page{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg);position:relative;overflow:hidden}
+.intro-page .bg1{position:absolute;width:420px;height:420px;border-radius:50%;background:var(--soft);top:-160px;left:-140px}
+.intro-page .bg2{position:absolute;width:260px;height:260px;border-radius:50%;border:34px solid var(--amber-soft);bottom:-110px;right:-60px}
+.intro{position:relative;display:grid;grid-template-columns:1.05fr 1fr;width:100%;max-width:880px;background:#fff;border-radius:30px;overflow:hidden;box-shadow:0 6px 30px rgba(30,43,37,.10)}
+.intro .art{position:relative;background:var(--green);min-height:380px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.intro .art svg.ill{position:relative;width:78%;max-width:340px;height:auto}
+.intro .art .c1{position:absolute;width:240px;height:240px;border-radius:50%;background:rgba(255,255,255,.07);top:-80px;right:-70px}
+.intro .art .c2{position:absolute;width:150px;height:150px;border-radius:50%;border:18px solid rgba(232,163,61,.4);bottom:-55px;left:-40px}
+.intro .txt{padding:44px 40px;display:flex;flex-direction:column;justify-content:center;gap:22px}
+.intro .txt small{font-size:13px;font-weight:700;color:var(--green);letter-spacing:.06em;text-transform:uppercase}
+.intro .txt h1{font-size:46px;font-weight:800;line-height:1.02;letter-spacing:-.02em;margin-top:8px}
+.intro .txt h1 i{font-style:normal;color:var(--amber)}
+.intro .txt .btn{min-height:52px;font-size:16px;border-radius:14px}

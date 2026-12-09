@@ -7,8 +7,8 @@
 <meta name="robots" content="noindex, nofollow">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="assets/style.css?v=3">
-<link rel="stylesheet" href="assets/form.css?v=3">
+<link rel="stylesheet" href="assets/style.css?v=5">
+<link rel="stylesheet" href="assets/form.css?v=5">
 </head>
 <body>
 <div class="fpage">
@@ -38,12 +38,7 @@
   </section>
   <section class="fcard">
     <div class="fh"><span class="num">2</span><h2 id="st">Status *</h2></div>
-    <div class="radios" role="radiogroup" aria-labelledby="st">
-      <label><input type="radio" name="status" value="Mahasiswa UT">Mahasiswa UT</label>
-      <label><input type="radio" name="status" value="Guru">Guru</label>
-      <label><input type="radio" name="status" value="Dosen">Dosen</label>
-      <label><input type="radio" name="status" value="Umum">Umum</label>
-    </div>
+    <div class="radios" role="radiogroup" aria-labelledby="st" id="radios"><span class="hint">Memuat pilihan…</span></div>
     <div class="subbox g2 hidden" id="mhs"><label class="f">NIM *<input name="nim" inputmode="numeric" placeholder="NIM"></label><label class="f">Prodi *<input name="prodi" placeholder="mis. Teknologi Pendidikan"></label></div>
   </section>
   <div class="fsubmit"><span class="hint">Kolom bertanda * wajib diisi.</span><button class="btn big-btn" id="kirim">Kirim presensi →</button></div>
@@ -58,8 +53,8 @@
 </div>
 </div>
 </div>
-<script src="assets/config.js?v=3"></script>
-<script src="assets/api.js?v=3"></script>
+<script src="assets/config.js?v=5"></script>
+<script src="assets/api.js?v=5"></script>
 <script>
 (function () {
   var R = window.Repodi, f = document.getElementById('f');
@@ -78,7 +73,10 @@
       $('judul').textContent = k.judul;
       $('tgl').textContent = R.tgl(k.tanggal, true);
       $('jam').textContent = k.jamBuka + ' – ' + k.jamTutup + ' WIB · ' + k.tempat;
-      $('prodi').textContent = 'Prodi ' + ((R.C.PRODI_NAMA || {})[k.prodi] || k.prodi);
+      $('prodi').textContent = 'Prodi ' + (k.prodiNama || k.prodi);
+      $('radios').innerHTML = (k.statusPeserta || ['Mahasiswa UT', 'Guru', 'Dosen', 'Umum']).map(function (x) {
+        return '<label><input type="radio" name="status" value="' + R.esc(x) + '">' + R.esc(x) + '</label>';
+      }).join('');
       $('tutup').lastElementChild.textContent = 'Presensi ditutup ' + k.jamTutup + ' WIB';
       if (k.status === 'Belum dibuka') closedMsg('Presensi belum dibuka. Silakan kembali pukul ' + k.jamBuka + ' WIB pada ' + R.tgl(k.tanggal, true) + '.');
       if (k.status === 'Ditutup') closedMsg('Presensi untuk kegiatan ini sudah ditutup.');
