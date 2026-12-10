@@ -139,7 +139,7 @@
         '<div class="row"><b style="font-size:15px">Jumlah tutor</b><span style="font-size:12px;color:var(--on-green)">' + (d.masa ? 'Masa ' + esc(d.masa) + ' · diubah ' + esc(d.tutorDiubah) : 'Belum ada data') + '</span></div>' +
         '<span class="n">' + (adaTutor ? tot : '–') + '</span>' +
         '<div class="mini">' + PRODI.map(function (p) { var v = d.prodi[p].tutor; return '<div><small>' + esc(p) + '</small><b>' + (v == null ? '–' : v) + '</b></div>'; }).join('') + '</div>' +
-        '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn amber" id="tutorBtn">Input jumlah tutor</button><button class="btn sec" id="exT" style="background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.35)">Export tutor</button></div></div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn amber" id="tutorBtn">Input jumlah tutor</button><button class="btn sec" id="imT" style="background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.35)">Import Excel</button><button class="btn sec" id="exT" style="background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.35)">Export tutor</button></div></div>' +
         '<div style="display:flex;flex-direction:column;gap:16px">' +
         '<a class="card stat" href="#dosen"><span class="badge">' + svg('dosen') + '</span><span class="hint" style="margin-top:6px">Dosen</span><span class="big">' + d.totalDosen + '</span><span class="hint">' + PRODI.map(function (p) { return esc(p) + ' ' + d.prodi[p].dosen; }).join(' · ') + '</span></a>' +
         '<a class="card stat" href="#pakar"><span class="badge">' + svg('pakar') + '</span><span class="hint" style="margin-top:6px">Pakar/Narsum</span><span class="big">' + d.pakarVerif + '</span><span class="hint">terverifikasi</span></a>' +
@@ -150,6 +150,7 @@
       $('#view').innerHTML = html;
       $('#tutorBtn').onclick = function () { tutorModal(d); };
       $('#exT').onclick = function () { exportXlsx('Jumlah Tutor', tutorRows()); };
+      $('#imT').onclick = function () { importModal('tutor'); };
       $('#exAll').onclick = exportSemua;
       bindKegLinks();
     } catch (err) { fail(err); }
@@ -258,7 +259,7 @@
     }).join('');
     shell('dosen',
       hero('dosen', 'Data dosen', 'Rekap Dosen', all.length + ' dosen di ' + PRODI.length + ' prodi · nama, NIP, dan mata kuliah diampu',
-        '<button class="btn sec" id="exD">Export Excel</button><button class="btn" id="addD">+ Dosen</button>') +
+        '<button class="btn sec" id="imD">Import Excel</button><button class="btn sec" id="exD">Export Excel</button><button class="btn" id="addD">+ Dosen</button>') +
       '<div class="toolbar"><label class="f search">Cari nama, NIP, atau mata kuliah<input type="search" id="qD" value="' + esc(S.dosenQ) + '" placeholder="Ketik di sini…"></label><div class="chips" id="pD">' + chips + '</div></div>' +
       '<span class="hint">' + list.length + ' dosen' + (S.dosenProdi !== 'Semua' ? ' · Prodi ' + esc(S.dosenProdi) : '') + '</span>' +
       (list.length ? '<div class="grid g-auto">' + cards + '</div>' : '<div class="empty">Belum ada data dosen' + (q ? ' yang cocok' : '') + '.</div>'));
@@ -266,6 +267,7 @@
     qi.oninput = function () { S.dosenQ = qi.value; var pos = qi.selectionStart; viewDosen(false); var n = $('#qD'); n.focus(); n.setSelectionRange(pos, pos); };
     document.querySelectorAll('#pD [data-p]').forEach(function (b) { b.onclick = function () { S.dosenProdi = b.getAttribute('data-p'); viewDosen(false); }; });
     $('#addD').onclick = function () { dosenModal({}); };
+    $('#imD').onclick = function () { importModal('dosen'); };
     document.querySelectorAll('[data-ed]').forEach(function (b) { b.onclick = function () { dosenModal(all.filter(function (r) { return r.id === b.getAttribute('data-ed'); })[0]); }; });
     $('#exD').onclick = function () { exportXlsx('Rekap Dosen' + (S.dosenProdi !== 'Semua' ? ' ' + S.dosenProdi : ''), dosenRows(list)); };
   }
@@ -311,7 +313,7 @@
     }).join('');
     shell('pakar',
       hero('pakar', 'Data orang luar', 'Pakar &amp; Narasumber', nVer + ' terverifikasi · ' + nTung + ' menunggu dicek',
-        '<button class="btn sec" id="exP">Export Excel</button><button class="btn" id="cpP">Salin link form</button>') +
+        '<button class="btn sec" id="imP">Import Excel</button><button class="btn sec" id="exP">Export Excel</button><button class="btn" id="cpP">Salin link form</button>') +
       '<div class="toolbar"><label class="f search">Cari nama, institusi, atau bidang<input type="search" id="qP" value="' + esc(S.pakarQ) + '" placeholder="mis. evaluasi pembelajaran"></label>' +
       '<div class="seg" style="flex:0 1 340px"><button data-t="Terverifikasi" class="' + (S.pakarTab === 'Terverifikasi' ? 'on' : '') + '">Terverifikasi (' + nVer + ')</button><button data-t="Menunggu" class="' + (S.pakarTab === 'Menunggu' ? 'on' : '') + '">Menunggu (' + nTung + ')</button></div></div>' +
       (list.length ? '<div class="grid g-auto">' + cards + '</div>' : '<div class="empty">' + (S.pakarTab === 'Menunggu' ? 'Tidak ada data yang menunggu verifikasi.' : 'Belum ada pakar terverifikasi.') + '</div>'));
@@ -320,6 +322,7 @@
     document.querySelectorAll('[data-t]').forEach(function (b) { b.onclick = function () { S.pakarTab = b.getAttribute('data-t'); viewPakar(false); }; });
     $('#cpP').onclick = function () { copy(link('narasumber.html'), 'Link form narasumber disalin'); };
     $('#exP').onclick = function () { exportXlsx('Data Pakar Narasumber', orangRows(all)); };
+    $('#imP').onclick = function () { importModal('orang'); };
     document.querySelectorAll('[data-det]').forEach(function (b) { b.onclick = function () { pakarModal(all.filter(function (o) { return o.id === b.getAttribute('data-det'); })[0]); }; });
   }
 
@@ -531,6 +534,100 @@
         if (i >= 0) arr[i] = nx; else arr.push(nx);
         await write('pengaturanSave', { kunci: 'prodi', nilai: arr }); R.toast('Prodi disimpan'); viewPengaturan();
       } });
+  }
+
+  /* ---------- IMPORT EXCEL ---------- */
+  var IMP = {
+    dosen: { judul: 'Dosen', sheet: 'dosen', action: 'importDosen', req: ['nama', 'prodi'],
+      cols: { nama: ['namalengkapgelar', 'namalengkap', 'nama', 'namadosen'], nip: ['nip'], prodi: ['prodi'], mk: ['matakuliahdiampu', 'matakuliah', 'mk'] },
+      label: { nama: 'Nama', nip: 'NIP', prodi: 'Prodi', mk: 'Mata kuliah' } },
+    tutor: { judul: 'Jumlah tutor', sheet: 'tutor', action: 'importTutor', req: ['masa', 'prodi', 'jumlah'],
+      cols: { masa: ['masa', 'semester'], prodi: ['prodi'], jumlah: ['jumlahtutor', 'jumlah'] },
+      label: { masa: 'Masa', prodi: 'Prodi', jumlah: 'Jumlah' } },
+    orang: { judul: 'Pakar & Narasumber', sheet: 'pakar', action: 'importOrang', req: ['email', 'nama'],
+      cols: { email: ['email'], gelarDepan: ['gelardepan'], nama: ['namalengkaptanpagelar', 'namalengkap', 'nama'], gelarBelakang: ['gelarbelakang'],
+        nik: ['nik'], nipNidn: ['nipnidn', 'nidn', 'nip'], institusi: ['institusi', 'instansi'], jabatan: ['jabatan'], bidang: ['bidangkeahlian', 'bidang', 'keahlian'],
+        wa: ['nowhatsapp', 'whatsapp', 'wa', 'nohp', 'hp'], cv: ['linkcv', 'cv'], bank: ['bank'], rekening: ['norekening', 'nomorrekening', 'rekening'],
+        namaRekening: ['namapemilikrekening', 'atasnama', 'namarekening'] },
+      label: { email: 'Email', nama: 'Nama', institusi: 'Institusi', bank: 'Bank' } }
+  };
+  function norm(h) { return String(h || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+
+  function parseImport(kind, wb) {
+    var cf = IMP[kind];
+    var name = wb.SheetNames.filter(function (n) { return norm(n) === cf.sheet; })[0] || wb.SheetNames[0];
+    var aoa = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: false, defval: '' });
+    if (!aoa.length) throw new Error('Sheet "' + name + '" kosong.');
+    var head = aoa[0].map(norm), map = {};
+    Object.keys(cf.cols).forEach(function (k) {
+      for (var i = 0; i < cf.cols[k].length; i++) { var at = head.indexOf(cf.cols[k][i]); if (at >= 0 && !(k in map)) { map[k] = at; break; } }
+    });
+    var hilang = cf.req.filter(function (k) { return !(k in map); });
+    if (hilang.length) throw new Error('Kolom wajib tidak ditemukan di sheet "' + name + '": ' + hilang.map(function (k) { return cf.label[k] || k; }).join(', ') + '. Pakai template Repodi.');
+    var prodiMap = {};
+    (SET().prodi || []).forEach(function (x) { prodiMap[norm(x.kode)] = x.kode; prodiMap[norm(x.nama)] = x.kode; });
+    var ok = [], err = [];
+    for (var r = 1; r < aoa.length; r++) {
+      var row = aoa[r];
+      if (!row.some(function (v) { return String(v).trim(); })) continue;
+      var o = { _baris: r + 1 }, msg = [];
+      Object.keys(map).forEach(function (k) { o[k] = String(row[map[k]] == null ? '' : row[map[k]]).trim(); });
+      cf.req.forEach(function (k) { if (!o[k]) msg.push((cf.label[k] || k) + ' kosong'); });
+      if (o.prodi) { var pk = prodiMap[norm(o.prodi)]; if (pk) o.prodi = pk; else msg.push('prodi "' + o.prodi + '" tidak dikenal'); }
+      ['nip', 'nik', 'nipNidn', 'rekening', 'wa'].forEach(function (k) { if (o[k] && /e\+/i.test(o[k])) msg.push(k.toUpperCase() + ' rusak (' + o[k] + '), ubah kolom jadi Teks'); });
+      if (o.nik && o.nik.replace(/\D/g, '').length !== 16) msg.push('NIK harus 16 digit');
+      if (o.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(o.email)) msg.push('email tidak valid');
+      if (kind === 'tutor' && o.jumlah && isNaN(parseInt(o.jumlah.replace(/\D/g, ''), 10))) msg.push('jumlah bukan angka');
+      if (msg.length) err.push('Baris ' + (r + 1) + ': ' + msg.join(', ')); else ok.push(o);
+    }
+    return { sheet: name, ok: ok, err: err };
+  }
+  function isUpdate(kind, o) {
+    if (kind === 'dosen') { var nip = o.nip ? o.nip.replace(/\D/g, '') : ''; return D().dosen.some(function (d) { return nip ? d.nip === nip : (d.nama.toLowerCase() === o.nama.toLowerCase() && d.prodi === o.prodi); }); }
+    if (kind === 'tutor') return (D().tutor || []).some(function (t) { return t.masa === o.masa && t.prodi === o.prodi; });
+    return D().orang.some(function (x) { return x.email === o.email.toLowerCase(); });
+  }
+
+  function importModal(kind) {
+    var cf = IMP[kind], parsed = null;
+    var m = modal('Import ' + cf.judul + ' dari Excel',
+      '<div class="alert" style="background:var(--soft)"><span>Belum punya template? Isi data di template Repodi, lalu upload di sini.</span><a class="btn sec" style="min-height:36px" href="assets/Template-Import-Repodi.xlsx?v=1" download>Unduh template</a></div>' +
+      '<label class="f">File Excel (.xlsx)<input type="file" name="file" accept=".xlsx,.xls,.csv"><span class="hint">Repodi membaca sheet "' + esc(cf.sheet.charAt(0).toUpperCase() + cf.sheet.slice(1)) + '". Data yang sudah ada akan diperbarui, sisanya ditambahkan.</span></label>' +
+      '<div id="impPrev"></div>',
+      { submit: 'Import', onSubmit: async function () {
+        if (!parsed || !parsed.ok.length) throw new Error('Pilih file yang berisi data valid dulu.');
+        var tot = { tambah: 0, ubah: 0, gagal: [] };
+        for (var i = 0; i < parsed.ok.length; i += 200) {
+          var r = await write(cf.action, { rows: parsed.ok.slice(i, i + 200) });
+          tot.tambah += r.tambah; tot.ubah += r.ubah; tot.gagal = tot.gagal.concat(r.gagal || []);
+        }
+        R.toast('Import selesai: ' + tot.tambah + ' baru, ' + tot.ubah + ' diperbarui' + (tot.gagal.length ? ', ' + tot.gagal.length + ' gagal' : ''), !!tot.gagal.length);
+        render();
+      } });
+    var btn = m.el.querySelector('[data-ok]'); btn.disabled = true;
+    m.el.querySelector('[name=file]').onchange = function (e) {
+      var file = e.target.files[0], box = m.el.querySelector('#impPrev');
+      parsed = null; btn.disabled = true; box.innerHTML = '';
+      if (!file) return;
+      if (!window.XLSX) { R.toast('Komponen Excel belum termuat, coba lagi sebentar', true); return; }
+      var rd = new FileReader();
+      rd.onload = function () {
+        try { parsed = parseImport(kind, XLSX.read(new Uint8Array(rd.result), { type: 'array' })); }
+        catch (err) { box.innerHTML = '<div class="pill bad" style="white-space:normal">' + esc(err.message) + '</div>'; return; }
+        var upd = parsed.ok.filter(function (o) { return isUpdate(kind, o); }).length;
+        var keys = Object.keys(cf.label);
+        box.innerHTML =
+          '<div class="kv" style="grid-template-columns:160px 1fr"><span>Sheet dibaca</span><span>' + esc(parsed.sheet) + '</span>' +
+          '<span>Siap diimport</span><span><b>' + parsed.ok.length + '</b> baris (' + (parsed.ok.length - upd) + ' baru, ' + upd + ' memperbarui data lama)</span>' +
+          '<span>Bermasalah</span><span><b style="color:' + (parsed.err.length ? 'var(--red)' : 'inherit') + '">' + parsed.err.length + '</b> baris (tidak ikut diimport)</span></div>' +
+          (parsed.err.length ? '<div class="card warnb" style="gap:4px;max-height:140px;overflow:auto">' + parsed.err.slice(0, 50).map(function (x) { return '<span class="hint">' + esc(x) + '</span>'; }).join('') + '</div>' : '') +
+          (parsed.ok.length ? '<span class="hint">Pratinjau 5 baris pertama:</span><div class="tscroll"><table class="t"><thead><tr><th>Baris</th>' + keys.map(function (k) { return '<th>' + esc(cf.label[k]) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+            parsed.ok.slice(0, 5).map(function (o) { return '<tr><td>' + o._baris + '</td>' + keys.map(function (k) { return '<td>' + esc(o[k] || '') + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>' : '');
+        btn.disabled = !parsed.ok.length;
+        btn.textContent = 'Import ' + parsed.ok.length + ' baris';
+      };
+      rd.readAsArrayBuffer(file);
+    };
   }
 
   function gantiPassword() {

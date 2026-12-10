@@ -187,10 +187,13 @@ var ADMIN = {
   tutorSave: tutorSave_,
   logList: function () { return { ok: true, data: rows_('Log').slice(-200).reverse() }; },
   gantiPassword: gantiPassword_,
-  pengaturanSave: pengaturanSave_
+  pengaturanSave: pengaturanSave_,
+  importDosen: importDosen_,
+  importTutor: importTutor_,
+  importOrang: importOrang_
 };
 
-var WRITES = ['pengaturanSave', 'dosenSave', 'dosenHapus', 'orangVerif', 'kegiatanSave', 'kegiatanHapus', 'libatSave', 'libatHapus', 'tutorSave'];
+var WRITES = ['importDosen', 'importTutor', 'importOrang', 'pengaturanSave', 'dosenSave', 'dosenHapus', 'orangVerif', 'kegiatanSave', 'kegiatanHapus', 'libatSave', 'libatHapus', 'tutorSave'];
 
 function semua_() {
   return {
@@ -564,4 +567,108 @@ function dashboard_() {
     pakarMenunggu: orang.filter(function (o) { return o.status === 'Menunggu'; }).length,
     kegiatan: keg.slice(0, 6)
   } };
+}
+
+
+/* ===================== IMPORT EXCEL ===================== */
+
+// tulis banyak baris sekaligus: update yang sudah ada, tambah yang baru
+function writeMany_(name, objs) {
+  if (!objs.length) return;
+  var byId = {}; objs.forEach(function (o) { byId[o.id] = o; });
+  objs = Object.keys(byId).map(function (k) { return byId[k]; });
+  var sh = sheet_(name), head = SHEETS[name];
+  var n = sh.getLastRow();
+  var ids = n >= 2 ? sh.getRange(2, 1, n - 1, 1).getDisplayValues().map(function (r) { return r[0]; }) : [];
+  var baru = [];
+  objs.forEach(function (o) {
+    var row = head.map(function (h) { return o[h] == null ? '' : String(o[h]); });
+    var i = ids.indexOf(o.id);
+    if (i >= 0) sh.getRange(i + 2, 1, 1, head.length).setValues([row]);
+    else baru.push(row);
+  });
+  if (baru.length) {
+    var start = sh.getLastRow() + 1;
+    sh.getRange(start, 1, baru.length, head.length).setNumberFormat('@').setValues(baru);
+  }
+  delete MEMO[name];
+}
+
+function importDosen_(p) {
+  var rows = Array.isArray(p.rows) ? p.rows.slice(0, 500) : [];
+  var prodi = prodiSemua_();
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var ada = rows_('Dosen'), out = [], tambah = 0, ubah = 0, gagal = [];
+    rows.forEach(function (r, i) {
+      var nama = clean_(r.nama, 150), nip = digits_(r.nip).slice(0, 30);
+      if (!nama) return gagal.push((r._baris || i + 2) + ': nama kosong');
+      if (prodi.indexOf(r.prodi) < 0) return gagal.push((r._baris || i + 2) + ': prodi tidak dikenal');
+      var lama = ada.filter(function (d) { return nip ? d.nip === nip : (d.nama.toLowerCase() === nama.toLowerCase() && d.prodi === r.prodi); })[0];
+      var o = { id: lama ? lama.id : newId_('D'), nama: nama, nip: nip, prodi: r.prodi, mk: clean_(r.mk, 500) || (lama ? lama.mk : ''), diubah: now_() };
+      if (lama) { ubah++; Object.assign(lama, o); } else { tambah++; ada.push(o); }
+      out.push(o);
+    });
+    writeMany_('Dosen', out);
+    log_('Dosen', '-', 'import excel', tambah + ' baru, ' + ubah + ' diperbarui');
+    return { ok: true, tambah: tambah, ubah: ubah, gagal: gagal };
+  } finally { lock.releaseLock(); }
+}
+
+function importTutor_(p) {
+  var rows = Array.isArray(p.rows) ? p.rows.slice(0, 500) : [];
+  var prodi = prodiSemua_();
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var ada = rows_('Tutor'), out = [], tambah = 0, ubah = 0, gagal = [];
+    rows.forEach(function (r, i) {
+      var masa = clean_(r.masa, 30), n = parseInt(digits_(r.jumlah), 10);
+      if (!masa) return gagal.push((r._baris || i + 2) + ': masa kosong');
+      if (prodi.indexOf(r.prodi) < 0) return gagal.push((r._baris || i + 2) + ': prodi tidak dikenal');
+      if (isNaN(n)) return gagal.push((r._baris || i + 2) + ': jumlah bukan angka');
+      var lama = ada.filter(function (t) { return t.masa === masa && t.prodi === r.prodi; })[0];
+      var o = { id: lama ? lama.id : newId_('T'), masa: masa, prodi: r.prodi, jumlah: n, diubah: now_() };
+      if (lama) { ubah++; Object.assign(lama, o); } else { tambah++; ada.push(o); }
+      out.push(o);
+    });
+    writeMany_('Tutor', out);
+    log_('Tutor', '-', 'import excel', tambah + ' baru, ' + ubah + ' diperbarui');
+    return { ok: true, tambah: tambah, ubah: ubah, gagal: gagal };
+  } finally { lock.releaseLock(); }
+}
+
+function importOrang_(p) {
+  var rows = Array.isArray(p.rows) ? p.rows.slice(0, 500) : [];
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var ada = rows_('Orang'), out = [], tambah = 0, ubah = 0, gagal = [];
+    rows.forEach(function (r, i) {
+      var b = r._baris || i + 2;
+      var email = clean_(r.email, 150).toLowerCase();
+      if (!validEmail_(email)) return gagal.push(b + ': email tidak valid');
+      var nama = clean_(r.nama, 150);
+      if (!nama) return gagal.push(b + ': nama kosong');
+      var nik = digits_(r.nik);
+      if (nik && nik.length !== 16) return gagal.push(b + ': NIK harus 16 digit');
+      var lama = ada.filter(function (o) { return o.email === email; })[0] || {};
+      function pick(k, v) { return v || lama[k] || ''; }
+      var o = {
+        id: lama.id || newId_('P'), email: email,
+        gelarDepan: pick('gelarDepan', clean_(r.gelarDepan, 40)), nama: nama, gelarBelakang: pick('gelarBelakang', clean_(r.gelarBelakang, 60)),
+        nik: pick('nik', nik), nipNidn: pick('nipNidn', digits_(r.nipNidn)),
+        institusi: pick('institusi', clean_(r.institusi, 150)), jabatan: pick('jabatan', clean_(r.jabatan, 80)), bidang: pick('bidang', clean_(r.bidang, 150)),
+        wa: pick('wa', digits_(r.wa)), cv: pick('cv', clean_(r.cv, 400)), bank: pick('bank', clean_(r.bank, 60)),
+        rekening: pick('rekening', digits_(r.rekening)), namaRekening: pick('namaRekening', clean_(r.namaRekening, 150)),
+        dibuat: lama.dibuat || now_(), diubah: now_()
+      };
+      var lengkap = o.nik && o.rekening && o.bank && o.namaRekening;
+      o.status = lengkap ? 'Terverifikasi' : 'Menunggu';
+      o.catatan = lengkap ? 'Import Excel' : 'Import Excel: data belum lengkap (NIK/rekening)';
+      if (lama.id) { ubah++; Object.assign(lama, o); } else { tambah++; ada.push(o); }
+      out.push(o);
+    });
+    writeMany_('Orang', out);
+    log_('Orang', '-', 'import excel', tambah + ' baru, ' + ubah + ' diperbarui');
+    return { ok: true, tambah: tambah, ubah: ubah, gagal: gagal };
+  } finally { lock.releaseLock(); }
 }
