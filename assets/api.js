@@ -34,5 +34,43 @@
     var t = (+p[2]) + ' ' + BULAN[+p[1] - 1] + ' ' + p[0];
     return panjang ? HARI[d.getDay()] + ', ' + t : t;
   }
-  window.Repodi = { call: call, esc: esc, toast: toast, tgl: tgl, store: store, BULAN: BULAN, C: C };
+  // Pesan error di dekat kolomnya. errors: { namaKolom: 'pesan' }
+  function clearErrors(form) {
+    form.querySelectorAll('.ferr').forEach(function (e) { e.remove(); });
+    form.querySelectorAll('[aria-invalid]').forEach(function (e) { e.removeAttribute('aria-invalid'); e.removeAttribute('aria-describedby'); });
+    var box = form.querySelector('.formerr'); if (box) { box.textContent = ''; box.classList.add('hidden'); }
+  }
+  function showErrors(form, errors, umum) {
+    clearErrors(form);
+    var first = null;
+    Array.prototype.forEach.call(form.elements, function (el) {
+      var n = el.name; if (!n || !errors[n] || el.getAttribute('aria-invalid')) return;
+      var group = el.type === 'radio' ? form.querySelectorAll('[name="' + n + '"]') : [el];
+      var host = el.type === 'radio' ? (form.querySelector('[data-group="' + n + '"]') || el.closest('[role=radiogroup]')) : el.closest('label') || el.parentNode;
+      if (host.querySelector('.ferr')) return;
+      var id = 'err-' + n, m = document.createElement('span');
+      m.className = 'ferr'; m.id = id; m.textContent = errors[n];
+      host.appendChild(m);
+      Array.prototype.forEach.call(group, function (g) { g.setAttribute('aria-invalid', 'true'); g.setAttribute('aria-describedby', id); });
+      if (!first) first = el;
+    });
+    var box = form.querySelector('.formerr');
+    var jumlah = Object.keys(errors).length;
+    if (box && (umum || jumlah)) {
+      box.textContent = umum || (jumlah === 1 ? 'Ada 1 kolom yang perlu diperbaiki.' : 'Ada ' + jumlah + ' kolom yang perlu diperbaiki.');
+      box.classList.remove('hidden');
+    }
+    if (first) { first.focus(); first.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    else if (box && umum) box.focus();
+  }
+  function watchErrors(form) {
+    form.addEventListener('input', function (e) {
+      var el = e.target, n = el.name; if (!n || !el.getAttribute('aria-invalid')) return;
+      form.querySelectorAll('[name="' + n + '"]').forEach(function (g) { g.removeAttribute('aria-invalid'); g.removeAttribute('aria-describedby'); });
+      var m = form.querySelector('#err-' + n); if (m) m.remove();
+      if (!form.querySelector('[aria-invalid]')) { var box = form.querySelector('.formerr'); if (box) box.classList.add('hidden'); }
+    });
+  }
+  var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  window.Repodi = { showErrors: showErrors, clearErrors: clearErrors, watchErrors: watchErrors, EMAIL: EMAIL, call: call, esc: esc, toast: toast, tgl: tgl, store: store, BULAN: BULAN, C: C };
 })();

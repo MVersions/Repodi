@@ -139,7 +139,7 @@
         '<div class="row"><b style="font-size:15px">Jumlah tutor</b><span style="font-size:12px;color:var(--on-green)">' + (d.masa ? 'Masa ' + esc(d.masa) + ' · diubah ' + esc(d.tutorDiubah) : 'Belum ada data') + '</span></div>' +
         '<span class="n">' + (adaTutor ? tot : '–') + '</span>' +
         '<div class="mini">' + PRODI.map(function (p) { var v = d.prodi[p].tutor; return '<div><small>' + esc(p) + '</small><b>' + (v == null ? '–' : v) + '</b></div>'; }).join('') + '</div>' +
-        '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn amber" id="tutorBtn">Input jumlah tutor</button><button class="btn sec" id="imT" style="background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.35)">Import Excel</button><button class="btn sec" id="exT" style="background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.35)">Export tutor</button></div></div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn amber" id="tutorBtn">Input jumlah tutor</button><button class="btn sec" id="imT" style="background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.5)">Import Excel</button><button class="btn sec" id="exT" style="background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.5)">Export tutor</button></div></div>' +
         '<div style="display:flex;flex-direction:column;gap:16px">' +
         '<a class="card stat" href="#dosen"><span class="badge">' + svg('dosen') + '</span><span class="hint" style="margin-top:6px">Dosen</span><span class="big">' + d.totalDosen + '</span><span class="hint">' + PRODI.map(function (p) { return esc(p) + ' ' + d.prodi[p].dosen; }).join(' · ') + '</span></a>' +
         '<a class="card stat" href="#pakar"><span class="badge">' + svg('pakar') + '</span><span class="hint" style="margin-top:6px">Pakar/Narsum</span><span class="big">' + d.pakarVerif + '</span><span class="hint">terverifikasi</span></a>' +
@@ -292,6 +292,16 @@
 
   /* ---------- PAKAR ---------- */
   function namaPakar(o) { return [o.gelarDepan, o.nama].filter(Boolean).join(' ') + (o.gelarBelakang ? ', ' + o.gelarBelakang : ''); }
+  function labelPakar(o) {
+    if (o.status === 'Terverifikasi') return { teks: 'Terverifikasi', cls: 'ok' };
+    if (o.status === 'Perlu perbaikan') return { teks: 'Perlu perbaikan', cls: 'bad' };
+    var c = String(o.catatan || '');
+    if (/belum lengkap/i.test(c)) return { teks: 'Belum lengkap', cls: 'warn' };
+    if (/^Ubah rekening/i.test(c)) return { teks: 'Ubah rekening', cls: 'warn' };
+    if (/^Ubah bank/i.test(c)) return { teks: 'Ubah bank', cls: 'warn' };
+    if (/^Data baru/i.test(c)) return { teks: 'Data baru', cls: 'warn' };
+    return { teks: 'Menunggu', cls: 'warn' };
+  }
   function mask(v) { v = String(v || ''); return v ? v.slice(0, 4) + '••••' + v.slice(-4) : '-'; }
 
   function viewPakar() {
@@ -305,11 +315,20 @@
     });
     var cards = list.map(function (o) {
       var menunggu = o.status !== 'Terverifikasi';
-      var pill = menunggu ? '<span class="pill ' + (o.status === 'Perlu perbaikan' ? 'bad' : 'warn') + '">' + esc(o.status === 'Perlu perbaikan' ? 'Perlu perbaikan' : (o.catatan || 'Menunggu').split(';')[0]) + '</span>' : '<span class="pill ok">Terverifikasi</span>';
-      return '<div class="card' + (menunggu ? ' warnb' : '') + '" style="gap:10px"><div class="row top"><span class="who"><span class="av am">' + initial(o.nama) + '</span><span><b>' + esc(namaPakar(o)) + '</b><span>' + esc(o.institusi) + ' · ' + esc(o.bidang) + '</span></span></span>' + pill + '</div>' +
-        '<div class="kv" style="grid-template-columns:96px minmax(0,1fr);font-size:12px"><span>NIK</span><span>' + esc(mask(o.nik)) + '</span><span>Rekening</span><span>' + esc(o.bank) + ' •••• ' + esc(String(o.rekening).slice(-4)) + '</span><span>Atas nama</span><span>' + esc(o.namaRekening) + '</span></div>' +
-        (menunggu && o.catatan && o.catatan.indexOf(';') > 0 ? '<span class="hint">' + esc(o.catatan) + '</span>' : '') +
-        '<div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><a class="btn sec" href="' + esc(o.cv) + '" target="_blank" rel="noopener">Buka CV ↗</a><button class="btn" data-det="' + esc(o.id) + '">' + (menunggu ? 'Cek & verifikasi' : 'Lihat detail') + '</button></div></div>';
+      var lab = labelPakar(o);
+      var pill = '<span class="pill ' + lab.cls + '">' + esc(lab.teks) + '</span>';
+      var kosong = '<span style="color:var(--amber-ink);font-weight:600">Belum diisi</span>';
+      var catatanPanjang = menunggu && o.catatan && o.catatan !== lab.teks;
+      return '<div class="card' + (menunggu ? ' warnb' : '') + '" style="gap:10px">' +
+        '<div class="row top" style="align-items:flex-start"><span class="who" style="flex:1;min-width:0"><span class="av am">' + initial(o.nama) + '</span><span style="min-width:0"><b>' + esc(namaPakar(o)) + '</b><span>' + esc([o.institusi, o.bidang].filter(Boolean).join(' · ') || 'Institusi belum diisi') + '</span></span></span>' + pill + '</div>' +
+        (catatanPanjang ? '<span class="hint">' + esc(o.catatan) + '</span>' : '') +
+        '<div class="kv" style="grid-template-columns:96px minmax(0,1fr);font-size:12px">' +
+        '<span>NIK</span>' + (o.nik ? '<span>' + esc(mask(o.nik)) + '</span>' : kosong) +
+        '<span>Rekening</span>' + (o.rekening ? '<span>' + esc(o.bank || 'Bank ?') + ' •••• ' + esc(String(o.rekening).slice(-4)) + '</span>' : kosong) +
+        '<span>Atas nama</span>' + (o.namaRekening ? '<span>' + esc(o.namaRekening) + '</span>' : kosong) + '</div>' +
+        '<div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">' +
+        (o.cv ? '<a class="btn sec" href="' + esc(o.cv) + '" target="_blank" rel="noopener">Buka CV ↗</a>' : '<span class="btn sec" style="cursor:default;color:var(--muted)">Belum ada CV</span>') +
+        '<button class="btn" data-det="' + esc(o.id) + '">' + (menunggu ? 'Cek & verifikasi' : 'Lihat detail') + '</button></div></div>';
     }).join('');
     shell('pakar',
       hero('pakar', 'Data orang luar', 'Pakar &amp; Narasumber', nVer + ' terverifikasi · ' + nTung + ' menunggu dicek',
@@ -330,7 +349,7 @@
     var kv = [['Email', o.email], ['NIK', o.nik], ['NIP/NIDN', o.nipNidn || '-'], ['Institusi', o.institusi], ['Jabatan', o.jabatan || '-'], ['Bidang', o.bidang],
       ['WhatsApp', o.wa], ['Bank', o.bank], ['No. rekening', o.rekening], ['Atas nama', o.namaRekening], ['Status', o.status], ['Catatan', o.catatan || '-'], ['Diubah', o.diubah]];
     var m = modal(namaPakar(o),
-      '<div class="kv">' + kv.map(function (x) { return '<span>' + esc(x[0]) + '</span><span>' + esc(x[1]) + '</span>'; }).join('') + '</div>' +
+      '<div class="kv">' + kv.map(function (x) { return '<span>' + esc(x[0]) + '</span>' + (x[1] && x[1] !== '-' ? '<span>' + esc(x[1]) + '</span>' : '<span style="color:var(--amber-ink);font-weight:600">Belum diisi</span>'); }).join('') + '</div>' +
       '<a class="btn sec" href="' + esc(o.cv) + '" target="_blank" rel="noopener">Buka CV di Google Drive ↗</a>' +
       '<label class="f">Catatan untuk perbaikan (opsional)<input name="cat" placeholder="mis. nama rekening tidak sesuai"></label>',
       { extra: '<button type="button" class="btn sec" data-fix>Minta perbaikan</button>' + (o.status !== 'Terverifikasi' ? '<button type="button" class="btn" data-ver>Verifikasi</button>' : '') });

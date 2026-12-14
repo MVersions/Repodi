@@ -1,9 +1,9 @@
 /* Repodi — Made by M Versions */
 :root{
   --bg:#EAF4EE; --bg2:#F4FAF6; --card:#FFFFFF; --line:#DDE9E2; --line2:#CFE1D6; --soft:#E1F1E8;
-  --green:#2F7D5B; --green-d:#1F5C42; --ink:#1E2B25; --muted:#4F6158; --muted2:#5B6B63;
+  --green:#266C4E; --green-d:#1C5238; --ink:#1E2B25; --muted:#4F6158; --muted2:#5B6B63;
   --amber:#E8A33D; --amber-soft:#FBEBD0; --amber-ink:#8A5A0F; --red:#B42318; --red-soft:#FDECEA;
-  --on-green:#D6EDE0; --r:18px;
+  --on-green:#E3F2EA; --field:#7A9586; --r:18px;
 }
 *{box-sizing:border-box}
 html,body{margin:0}
@@ -11,7 +11,7 @@ body{font-family:'Plus Jakarta Sans',system-ui,sans-serif;color:var(--ink);backg
 a{color:var(--green)}a:hover{color:var(--green-d)}
 h1,h2,h3{margin:0}
 button,input,select,textarea{font:inherit;color:inherit}
-input,select,textarea{font-size:14px;border:1px solid var(--line2);background:#F9FCFA;border-radius:12px;padding:11px 12px;min-height:44px;width:100%}
+input,select,textarea{font-size:14px;border:1px solid var(--field);background:#F9FCFA;border-radius:12px;padding:11px 12px;min-height:44px;width:100%}
 textarea{min-height:90px;resize:vertical}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--green);outline-offset:1px;background:#fff}
 label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;min-width:0}
@@ -97,8 +97,8 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:60
 .tutor>*{position:relative}
 .tutor .n{font-size:48px;font-weight:800;line-height:1}
 .mini{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.mini div{background:rgba(255,255,255,.12);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column}
-.mini small{font-size:12px;color:var(--on-green)}
+.mini div{background:rgba(255,255,255,.08);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column}
+.mini small{font-size:12px;color:#fff}
 .mini b{font-size:22px}
 .alert{text-decoration:none;color:var(--ink);background:var(--amber-soft);border-radius:14px;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;font-weight:600}
 .alert b{color:var(--amber-ink)}
@@ -154,3 +154,10 @@ table.t td{font-size:13px;padding:10px 12px;border-top:1px solid #EEF4F0}
   .span2{grid-column:auto!important}
   .kv{grid-template-columns:100px minmax(0,1fr)}
 }
+
+/* error di kolom */
+.ferr{display:flex;gap:6px;align-items:flex-start;color:var(--red);font-size:13px;font-weight:600;line-height:1.4}
+.ferr::before{content:"!";flex:none;width:16px;height:16px;margin-top:1px;border-radius:50%;background:var(--red);color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center}
+input[aria-invalid=true],select[aria-invalid=true],textarea[aria-invalid=true]{border:2px solid var(--red);background:#fff}
+.formerr{background:var(--red-soft);color:var(--red);border-radius:12px;padding:12px 14px;font-weight:600;font-size:14px}
+.formerr:focus{outline:2px solid var(--red);outline-offset:2px}
