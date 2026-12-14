@@ -164,16 +164,14 @@
       PRODI.forEach(function (p) { if (d.prodi[p].tutor != null) { tot += d.prodi[p].tutor; adaTutor = true; } });
       var chips = '<button class="chip on">Semua</button>' + PRODI.map(function (p) { return '<a class="chip" style="text-decoration:none" href="#prodi/' + esc(p) + '">' + esc(p) + '</a>'; }).join('');
       var html = hero('beranda', 'FKIP UT · Admin akademik', 'Halo, ' + esc(SET().namaAdmin || 'Admin'), 'Ringkasan data ' + PRODI.length + ' prodi: ' + PRODI.map(esc).join(', ') + ' · diperbarui ' + esc(R.waktu(D().waktu)), '<div class="chips">' + chips + '</div><button class="btn sec" id="exAll">Export semua data</button>') +
-        '<div class="grid g-2" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">' +
-        '<div class="tutor span2" style="grid-column:span 2"><div class="d1"></div><div class="d2"></div>' +
-        '<div class="row"><b style="font-size:15px">Jumlah tutor</b><span style="font-size:12px;color:var(--on-green)">' + (d.masa ? 'Masa ' + esc(d.masa) + ' · diubah ' + esc(R.waktu(d.tutorDiubah)) : 'Belum ada data') + '</span></div>' +
-        '<span class="n">' + (adaTutor ? tot : '–') + '</span>' +
-        '<div class="mini">' + PRODI.map(function (p) { var v = d.prodi[p].tutor; return '<div><small>' + esc(p) + '</small><b>' + (v == null ? '–' : v) + '</b></div>'; }).join('') + '</div>' +
-        '<div class="pa" style="justify-content:flex-start">' + acts('<button class="btn amber" id="tutorBtn">Input jumlah tutor</button>', [['imT', 'Import Excel'], ['exT', 'Export tutor']], true, true) + '</div></div>' +
-        '<div style="display:flex;flex-direction:column;gap:16px">' +
+        '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">' +
         '<a class="card stat" href="#dosen"><span class="badge">' + svg('dosen') + '</span><span class="hint" style="margin-top:6px">Dosen</span><span class="big">' + d.totalDosen + '</span><span class="hint">' + PRODI.map(function (p) { return esc(p) + ' ' + d.prodi[p].dosen; }).join(' · ') + '</span></a>' +
         '<a class="card stat" href="#pakar"><span class="badge">' + svg('pakar') + '</span><span class="hint" style="margin-top:6px">Pakar/Narsum</span><span class="big">' + d.pakarVerif + '</span><span class="hint">terverifikasi</span></a>' +
-        '</div></div>' +
+        '<div class="card stat"><span class="badge">' + svg('dosen') + '</span><span class="hint" style="margin-top:6px">Tutor' + (d.masa ? ' · masa ' + esc(d.masa) : '') + '</span><span class="big">' + (adaTutor ? tot : '–') + '</span>' +
+        '<span class="hint">' + (adaTutor ? PRODI.map(function (p) { var v = d.prodi[p].tutor; return esc(p) + ' ' + (v == null ? '–' : v); }).join(' · ') : 'Belum ada data') + '</span>' +
+        '<details class="more" style="align-self:flex-start;margin-top:6px"><summary class="btn link">Kelola data tutor</summary><div class="menu" style="left:0;right:auto">' +
+        '<button type="button" id="tutorBtn">Input jumlah tutor</button><button type="button" id="imT">Import Excel</button><button type="button" id="exT">Export tutor</button></div></details></div>' +
+        '</div>' +
         (d.pakarMenunggu ? '<a class="alert" href="#pakar"><span>' + d.pakarMenunggu + ' data pakar menunggu verifikasi</span><b>Cek sekarang</b></a>' : '') +
         '<div style="display:flex;flex-direction:column;gap:10px"><div class="row"><b style="font-size:15px">Kegiatan terbaru</b><a href="#kegiatan" style="font-weight:700;font-size:13px">Semua kegiatan →</a></div>' +
         (d.kegiatan.length ? '<div class="grid g-2">' + d.kegiatan.map(kegItem).join('') + '</div>' : '<div class="empty">Belum ada kegiatan. Tambahkan di menu Kegiatan.</div>') + '</div>';
@@ -249,11 +247,10 @@
       $('#view').innerHTML = head(esc(PNAMA[p] || p) + ' (' + esc(p) + ')', 'Tutor, dosen, pakar, dan kegiatan prodi ' + esc(p), '', [['exPr', 'Export prodi ' + p]]) +
         '<div class="chips">' + chips + '</div>' +
         '<div class="grid g-2" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">' +
-        '<div class="tutor"><div class="d1"></div><b style="font-size:15px">Tutor ' + esc(p) + (d.masa ? ' · masa ' + esc(d.masa) : '') + '</b><span class="n">' + (x.tutor == null ? '–' : x.tutor) + '</span>' +
-        (x.tutorSebelum != null && d.masaSebelum ? '<div class="mini" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><small>Masa ' + esc(d.masaSebelum) + '</small><b>' + x.tutorSebelum + '</b></div><div><small>Selisih</small><b>' + (diff > 0 ? 'Naik ' + diff : diff < 0 ? 'Turun ' + (-diff) : 'Sama') + '</b></div></div>'
-          : '<span style="font-size:13px;color:#fff">' + (x.tutor == null ? 'Belum ada data tutor.' : 'Belum ada data masa sebelumnya untuk dibandingkan.') + '</span>') + '</div>' +
         '<div class="card stat"><span class="badge">' + svg('dosen') + '</span><span class="hint">Dosen ' + esc(p) + '</span><span class="big">' + x.dosen + '</span><span class="hint">mengampu ' + x.mk + ' mata kuliah</span></div>' +
-        '<div class="card stat"><span class="badge">' + svg('pakar') + '</span><span class="hint">Pakar/Narsum terkait</span><span class="big">' + x.pakar + '</span><span class="hint">pernah terlibat di kegiatan ' + esc(p) + '</span></div></div>' +
+        '<div class="card stat"><span class="badge">' + svg('pakar') + '</span><span class="hint">Pakar/Narsum terkait</span><span class="big">' + x.pakar + '</span><span class="hint">pernah terlibat di kegiatan ' + esc(p) + '</span></div>' +
+        '<div class="card stat"><span class="badge">' + svg('dosen') + '</span><span class="hint">Tutor ' + esc(p) + (d.masa ? ' · masa ' + esc(d.masa) : '') + '</span><span class="big">' + (x.tutor == null ? '–' : x.tutor) + '</span>' +
+        '<span class="hint">' + (x.tutor == null ? 'Belum ada data tutor' : (x.tutorSebelum != null && d.masaSebelum ? 'Masa ' + esc(d.masaSebelum) + ': ' + x.tutorSebelum + ' · ' + (diff > 0 ? 'naik ' + diff : diff < 0 ? 'turun ' + (-diff) : 'sama') : 'Belum ada masa sebelumnya')) + '</span></div></div>' +
         '<div class="grid g-2"><div class="card" style="gap:10px"><div class="row"><h3>Dosen ' + esc(p) + '</h3><a href="#dosen" style="font-weight:700;font-size:13px">Lihat semua →</a></div>' +
         (dosen.length ? dosen.slice(0, 6).map(function (r) { return '<div class="list-line"><b style="font-size:14px">' + esc(r.nama) + '</b><span class="hint" style="text-align:right">' + esc(r.mk) + '</span></div>'; }).join('') : '<span class="hint">Belum ada dosen.</span>') + '</div>' +
         '<div class="card" style="gap:10px"><div class="row"><h3>Kegiatan ' + esc(p) + '</h3><a href="#kegiatan" style="font-weight:700;font-size:13px">Lihat semua →</a></div>' +
