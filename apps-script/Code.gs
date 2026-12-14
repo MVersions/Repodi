@@ -7,6 +7,8 @@
  * 2. Ganti password admin di Project Settings > Script properties (ADMIN_PASSWORD).
  * 3. Deploy > New deployment > Web app: Execute as "Me", Who has access "Anyone".
  * 4. Salin URL web app ke file assets/config.js di GitHub.
+ * 5. Fitur honor (bukti transfer): jalankan izinkanRepodi() sekali dan setujui izin Google
+ *    (Drive untuk simpan bukti, pemicu otomatis untuk hapus bukti setelah 7 hari).
  */
 
 var TZ = 'Asia/Jakarta';
@@ -26,7 +28,7 @@ var SHEETS = {
   Orang: ['id', 'email', 'gelarDepan', 'nama', 'gelarBelakang', 'nik', 'nipNidn', 'institusi', 'jabatan',
           'bidang', 'wa', 'cv', 'bank', 'rekening', 'namaRekening', 'status', 'catatan', 'dibuat', 'diubah'],
   Kegiatan: ['id', 'judul', 'prodi', 'tanggal', 'jamBuka', 'jamTutup', 'tempat', 'pendaftaran', 'dibuat'],
-  Keterlibatan: ['id', 'kegiatanId', 'tipe', 'refId', 'peran'],
+  Keterlibatan: ['id', 'kegiatanId', 'tipe', 'refId', 'peran', 'honor', 'honorTgl', 'buktiId', 'buktiNama', 'buktiSampai', 'honorOleh', 'honorDiubah'],
   Presensi: ['id', 'kegiatanId', 'waktu', 'nama', 'email', 'wa', 'status', 'nim', 'prodi', 'instansi'],
   Tutor: ['id', 'masa', 'prodi', 'jumlah', 'diubah'],
   Log: ['waktu', 'tabel', 'dataId', 'aksi', 'detail', 'oleh'],
@@ -71,7 +73,7 @@ function pengaturanSave_(p) {
   if (key === 'prodi') {
     if (!Array.isArray(v)) return { ok: false, error: 'Format prodi tidak valid.' };
     var lama = pengaturan_().prodi, kode = {};
-    v = v.map(function (x) { return { kode: clean_(x.kode, 20).replace(/\s+/g, ''), nama: clean_(x.nama, 120), aktif: !!x.aktif }; });
+    v = v.map(function (x) { return { kode: clean_(x.kode, 20).replace(/\s+/g, ''), nama: clean_(x.nama, 120), kaprodi: clean_(x.kaprodi, 120), aktif: !!x.aktif }; });
     for (var i = 0; i < v.length; i++) {
       if (!v[i].kode || !v[i].nama) return { ok: false, error: 'Kode dan nama prodi wajib diisi.' };
       if (kode[v[i].kode.toLowerCase()]) return { ok: false, error: 'Kode prodi ' + v[i].kode + ' dobel.' };
@@ -187,11 +189,21 @@ var ADMIN = {
   tutorSave: tutorSave_,
   logList: function () { return { ok: true, data: rows_('Log').slice(-200).reverse() }; },
   gantiPassword: gantiPassword_,
+  sandiKeuangan: sandiKeuangan_,
   pengaturanSave: pengaturanSave_,
   importDosen: importDosen_,
   importTutor: importTutor_,
   importOrang: importOrang_
 };
+
+// boleh dipakai admin dan keuangan
+var KEU = {
+  keuSemua: function () { return { ok: true, snap: keuSnap_() }; },
+  honorSet: honorSet_,
+  honorBatal: honorBatal_,
+  buktiAmbil: buktiAmbil_
+};
+var KEU_WRITES = ['honorSet', 'honorBatal'];
 
 var WRITES = ['importDosen', 'importTutor', 'importOrang', 'pengaturanSave', 'dosenSave', 'dosenHapus', 'orangVerif', 'kegiatanSave', 'kegiatanHapus', 'libatSave', 'libatHapus', 'tutorSave'];
 
@@ -204,6 +216,20 @@ function semua_() {
     terlibat: rows_('Keterlibatan'),
     tutor: rows_('Tutor'),
     pengaturan: pengaturan_(),
+    keuanganAktif: !!PropertiesService.getScriptProperties().getProperty('KEUANGAN_PASSWORD'),
+    waktu: now_()
+  };
+}
+
+// data untuk halaman keuangan: pakar lengkap (perlu rekening), dosen & kegiatan seperlunya
+function keuSnap_() {
+  return {
+    orang: rows_('Orang'),
+    dosen: rows_('Dosen').map(function (d) { return { id: d.id, nama: d.nama, nip: d.nip, prodi: d.prodi }; }),
+    kegiatan: rows_('Kegiatan').map(function (k) { return { id: k.id, judul: k.judul, prodi: k.prodi, tanggal: k.tanggal, tempat: k.tempat }; })
+      .sort(function (a, b) { return a.tanggal < b.tanggal ? 1 : -1; }),
+    terlibat: rows_('Keterlibatan'),
+    pengaturan: { prodi: pengaturan_().prodi },
     waktu: now_()
   };
 }
@@ -212,8 +238,18 @@ function route_(p) {
   try {
     var a = p.action;
     if (PUBLIC[a]) return PUBLIC[a](p);
+    var peran = peranToken_(p.token);
+    if (KEU[a]) {
+      if (!peran) return { ok: false, error: 'Sesi habis, silakan login lagi.', auth: false };
+      PERAN = peran;
+      var rk = KEU[a](p);
+      if (rk && rk.ok && KEU_WRITES.indexOf(a) >= 0) rk.snap = peran === 'admin' ? semua_() : keuSnap_();
+      return rk;
+    }
     if (ADMIN[a]) {
-      if (!cekToken_(p.token)) return { ok: false, error: 'Sesi habis, silakan login lagi.', auth: false };
+      if (!peran) return { ok: false, error: 'Sesi habis, silakan login lagi.', auth: false };
+      if (peran !== 'admin') return { ok: false, error: 'Akses ditolak.' };
+      PERAN = peran;
       var res = ADMIN[a](p);
       if (res && res.ok && WRITES.indexOf(a) >= 0) res.snap = semua_();
       return res;
@@ -226,24 +262,59 @@ function route_(p) {
 
 /* ===================== AUTH ===================== */
 
+var PERAN = 'admin';
+
 function login_(p) {
-  var pass = PropertiesService.getScriptProperties().getProperty('ADMIN_PASSWORD');
+  var props = PropertiesService.getScriptProperties();
+  var keu = p.peran === 'keuangan';
+  var cache = CacheService.getScriptCache();
+  var kGagal = 'gagal_' + (keu ? 'keu' : 'admin');
+  var gagal = Number(cache.get(kGagal) || 0);
+  if (gagal >= 10) return { ok: false, error: 'Terlalu banyak percobaan salah. Coba lagi 10 menit lagi.' };
+  var pass = props.getProperty(keu ? 'KEUANGAN_PASSWORD' : 'ADMIN_PASSWORD');
+  if (keu && !pass) return { ok: false, error: 'Akses keuangan belum diaktifkan oleh admin.' };
   if (!pass || String(p.password || '') !== pass) {
+    cache.put(kGagal, String(gagal + 1), 600);
     Utilities.sleep(800);
-    return { ok: false, error: 'Password salah.' };
+    return { ok: false, error: 'Sandi salah.' };
   }
   var token = Utilities.getUuid();
-  CacheService.getScriptCache().put('tok_' + token, '1', 21600); // 6 jam
-  return { ok: true, token: token };
+  cache.put('tok_' + token, keu ? 'keuangan:' + (props.getProperty('KEU_VER') || '0') : 'admin', 21600); // 6 jam
+  return { ok: true, token: token, peran: keu ? 'keuangan' : 'admin' };
 }
 
-function cekToken_(t) {
-  return !!t && CacheService.getScriptCache().get('tok_' + t) === '1';
+// 'admin' | 'keuangan' | '' (tidak sah)
+function peranToken_(t) {
+  if (!t) return '';
+  var v = CacheService.getScriptCache().get('tok_' + t);
+  if (v === '1' || v === 'admin') return 'admin';
+  if (v && v.indexOf('keuangan:') === 0) {
+    var ver = PropertiesService.getScriptProperties().getProperty('KEU_VER') || '0';
+    return v === 'keuangan:' + ver ? 'keuangan' : '';
+  }
+  return '';
+}
+function cekToken_(t) { return peranToken_(t) === 'admin'; }
+
+// sandi bersama untuk keuangan & kaprodi. Mengganti/mematikan sandi membuat sesi keuangan lama berakhir.
+function sandiKeuangan_(p) {
+  var props = PropertiesService.getScriptProperties();
+  if (p.matikan) props.deleteProperty('KEUANGAN_PASSWORD');
+  else {
+    var baru = String(p.baru || '');
+    if (baru.length < 8) return { ok: false, error: 'Sandi keuangan minimal 8 karakter.' };
+    if (baru === props.getProperty('ADMIN_PASSWORD')) return { ok: false, error: 'Sandi keuangan harus beda dengan password admin.' };
+    props.setProperty('KEUANGAN_PASSWORD', baru);
+  }
+  props.setProperty('KEU_VER', String(Number(props.getProperty('KEU_VER') || 0) + 1));
+  log_('Pengaturan', 'sandiKeuangan', p.matikan ? 'akses keuangan dimatikan' : 'sandi keuangan diganti', '');
+  return { ok: true };
 }
 
 function gantiPassword_(p) {
   var baru = String(p.baru || '');
   if (baru.length < 8) return { ok: false, error: 'Password baru minimal 8 karakter.' };
+  if (baru === PropertiesService.getScriptProperties().getProperty('KEUANGAN_PASSWORD')) return { ok: false, error: 'Password admin harus beda dengan sandi keuangan.' };
   PropertiesService.getScriptProperties().setProperty('ADMIN_PASSWORD', baru);
   return { ok: true };
 }
@@ -298,7 +369,7 @@ function hapus_(name, id) {
 }
 
 function log_(tabel, id, aksi, detail, oleh) {
-  sheet_('Log').appendRow([now_(), tabel, id, aksi, detail || '', oleh || 'admin']);
+  sheet_('Log').appendRow([now_(), tabel, id, aksi, detail || '', oleh || PERAN]);
 }
 
 function now_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'); }
@@ -476,7 +547,8 @@ function libatSave_(p) {
   if (!d.kegiatanId || !d.refId) return { ok: false, error: 'Data belum lengkap.' };
   var lock = LockService.getScriptLock(); lock.waitLock(10000);
   try {
-    var o = { id: d.id || newId_('L'), kegiatanId: d.kegiatanId, tipe: d.tipe === 'dosen' ? 'dosen' : 'orang', refId: d.refId, peran: clean_(d.peran, 40) || 'Narasumber' };
+    var lama = d.id ? rows_('Keterlibatan').filter(function (r) { return r.id === d.id; })[0] : null;
+    var o = Object.assign({}, lama || {}, { id: d.id || newId_('L'), kegiatanId: d.kegiatanId, tipe: d.tipe === 'dosen' ? 'dosen' : 'orang', refId: d.refId, peran: clean_(d.peran, 40) || 'Narasumber' });
     write_('Keterlibatan', o);
     log_('Keterlibatan', o.id, d.id ? 'ubah peran' : 'tambah', o.kegiatanId + ' / ' + o.peran);
     return { ok: true, data: o };
@@ -670,5 +742,143 @@ function importOrang_(p) {
     writeMany_('Orang', out);
     log_('Orang', '-', 'import excel', tambah + ' baru, ' + ubah + ' diperbarui');
     return { ok: true, tambah: tambah, ubah: ubah, gagal: gagal };
+  } finally { lock.releaseLock(); }
+}
+
+
+/* ===================== HONOR & BUKTI TRANSFER ===================== */
+// Bukti disimpan di folder Drive admin, lalu dihapus PERMANEN setelah 7 hari (tidak lewat Sampah).
+
+var BUKTI_HARI = 7;
+var BUKTI_MAKS = 2 * 1024 * 1024;
+var BUKTI_MIME = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+
+// Jalankan sekali dari editor untuk memberi izin Drive & pemicu otomatis.
+function izinkanRepodi() {
+  siapKeterlibatan_();
+  folderBukti_();
+  pasangPembersih_(true);
+  Logger.log('Siap. Folder bukti: ' + folderBukti_().getUrl());
+}
+
+function siapKeterlibatan_() {
+  var sh = sheet_('Keterlibatan'), head = SHEETS.Keterlibatan;
+  if (sh.getMaxColumns() < head.length) sh.insertColumnsAfter(sh.getMaxColumns(), head.length - sh.getMaxColumns());
+  var cur = sh.getRange(1, 1, 1, head.length).getDisplayValues()[0];
+  if (cur.join('|') !== head.join('|')) {
+    sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#E1F1E8');
+    sh.getRange(1, 1, sh.getMaxRows(), head.length).setNumberFormat('@');
+  }
+}
+
+function folderBukti_() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('BUKTI_FOLDER');
+  if (id) { try { var f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) {} }
+  var baru = DriveApp.createFolder('Repodi · Bukti Honor (otomatis dihapus ' + BUKTI_HARI + ' hari)');
+  props.setProperty('BUKTI_FOLDER', baru.getId());
+  return baru;
+}
+
+// hapus permanen lewat Drive API (DriveApp hanya bisa memindahkan ke Sampah)
+function hapusFile_(id) {
+  if (!id) return true;
+  try {
+    var r = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?supportsAllDrives=true', {
+      method: 'delete', headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true
+    });
+    var c = r.getResponseCode();
+    return c === 204 || c === 200 || c === 404;
+  } catch (e) { return false; }
+}
+
+function pasangPembersih_(paksa) {
+  var props = PropertiesService.getScriptProperties();
+  if (!paksa && props.getProperty('PEMBERSIH') === '1') return;
+  var ada = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'bersihkanBukti'; });
+  if (!ada) ScriptApp.newTrigger('bersihkanBukti').timeBased().everyHours(6).create();
+  props.setProperty('PEMBERSIH', '1');
+}
+
+function tambahHari_(n) { return Utilities.formatDate(new Date(Date.now() + n * 86400000), TZ, 'yyyy-MM-dd HH:mm'); }
+
+function cariLibat_(id) { return rows_('Keterlibatan').filter(function (r) { return r.id === id; })[0]; }
+
+function namaLibat_(l) {
+  if (l.tipe === 'dosen') { var d = rows_('Dosen').filter(function (r) { return r.id === l.refId; })[0]; return d ? d.nama : '(dosen)'; }
+  return namaLengkap_(rows_('Orang').filter(function (r) { return r.id === l.refId; })[0]) || '(narasumber)';
+}
+
+function honorSet_(p) {
+  var tanggal = String(p.tanggal || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal)) return { ok: false, error: 'Tanggal bayar wajib diisi.' };
+  var f = p.file || null, bytes = null, mime = '';
+  if (f) {
+    mime = String(f.mime || '');
+    if (BUKTI_MIME.indexOf(mime) < 0) return { ok: false, error: 'Bukti harus berupa foto (JPG/PNG) atau PDF.' };
+    try { bytes = Utilities.base64Decode(String(f.data || '')); } catch (e) { return { ok: false, error: 'File bukti rusak, coba upload ulang.' }; }
+    if (!bytes.length) return { ok: false, error: 'File bukti kosong.' };
+    if (bytes.length > BUKTI_MAKS) return { ok: false, error: 'Ukuran bukti maksimal 2 MB.' };
+  }
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    siapKeterlibatan_();
+    var l = cariLibat_(p.id);
+    if (!l) return { ok: false, error: 'Data tidak ditemukan. Muat ulang halaman.' };
+    if (!bytes && !l.buktiId && l.honor !== 'Dibayar') return { ok: false, error: 'Bukti transfer wajib di-upload.' };
+    var nama = namaLibat_(l);
+    if (bytes) {
+      var ext = mime === 'application/pdf' ? '.pdf' : mime === 'image/png' ? '.png' : mime === 'image/webp' ? '.webp' : '.jpg';
+      var judul = ('Bukti honor - ' + nama + ' - ' + tanggal).replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 120) + ext;
+      var file = folderBukti_().createFile(Utilities.newBlob(bytes, mime, judul));
+      if (l.buktiId) hapusFile_(l.buktiId);
+      l.buktiId = file.getId(); l.buktiNama = judul; l.buktiSampai = tambahHari_(BUKTI_HARI);
+    }
+    l.honor = 'Dibayar'; l.honorTgl = tanggal; l.honorOleh = PERAN; l.honorDiubah = now_();
+    write_('Keterlibatan', l);
+    log_('Honor', l.id, bytes ? 'tandai dibayar + bukti' : 'ubah tanggal bayar', nama + ' | ' + tanggal);
+    pasangPembersih_();
+    return { ok: true };
+  } finally { lock.releaseLock(); }
+}
+
+function honorBatal_(p) {
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    siapKeterlibatan_();
+    var l = cariLibat_(p.id);
+    if (!l) return { ok: false, error: 'Data tidak ditemukan. Muat ulang halaman.' };
+    if (l.buktiId) hapusFile_(l.buktiId);
+    l.honor = ''; l.honorTgl = ''; l.buktiId = ''; l.buktiNama = ''; l.buktiSampai = ''; l.honorOleh = PERAN; l.honorDiubah = now_();
+    write_('Keterlibatan', l);
+    log_('Honor', l.id, 'batalkan status dibayar', namaLibat_(l));
+    return { ok: true };
+  } finally { lock.releaseLock(); }
+}
+
+function buktiAmbil_(p) {
+  var l = cariLibat_(p.id);
+  if (!l) return { ok: false, error: 'Data tidak ditemukan.' };
+  if (!l.buktiId || (l.buktiSampai && l.buktiSampai <= now_())) return { ok: false, error: 'Bukti sudah dihapus otomatis (lebih dari ' + BUKTI_HARI + ' hari).' };
+  var blob;
+  try { blob = DriveApp.getFileById(l.buktiId).getBlob(); } catch (e) { return { ok: false, error: 'File bukti tidak ditemukan di Drive.' }; }
+  return { ok: true, nama: l.buktiNama, mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) };
+}
+
+// dipanggil pemicu otomatis tiap 6 jam
+function bersihkanBukti() {
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    siapKeterlibatan_();
+    var t = now_();
+    rows_('Keterlibatan').forEach(function (l) {
+      if (l.buktiId && l.buktiSampai && l.buktiSampai <= t) {
+        if (hapusFile_(l.buktiId)) { l.buktiId = ''; l.buktiNama = ''; write_('Keterlibatan', l); }
+      }
+    });
+    // jaring pengaman: file di folder bukti yang lebih dari 7 hari (mis. datanya sudah dihapus) ikut dihapus
+    var batas = new Date(Date.now() - (BUKTI_HARI * 86400000 + 3600000));
+    var it = folderBukti_().getFiles();
+    while (it.hasNext()) { var f = it.next(); if (f.getDateCreated() < batas) hapusFile_(f.getId()); }
   } finally { lock.releaseLock(); }
 }

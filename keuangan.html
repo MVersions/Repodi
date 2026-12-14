@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Repodi · Honor Narasumber (Keuangan)</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232F7D5B'/%3E%3Ctext x='32' y='44' font-size='36' font-family='Arial' font-weight='bold' fill='%23E8A33D' text-anchor='middle'%3ER%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="assets/style.css?v=12">
+</head>
+<body>
+<div id="root"><div class="loading">Memuat…</div></div>
+<script>window.REPODI_TOKEN_KEY = 'repodi_ktoken';</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+<script src="assets/config.js?v=12"></script>
+<script src="assets/api.js?v=12"></script>
+<script src="assets/honor.js?v=12"></script>
+<script>
+// Repodi — halaman keuangan & kaprodi. Made by M Versions.
+(function () {
+  var R = window.Repodi, esc = R.esc, root = document.getElementById('root');
+  var SNAP = null;
+  function D() { return SNAP; }
+  function simpan(s) { SNAP = s; try { sessionStorage.setItem('repodi_ksnap', JSON.stringify(s)); } catch (e) {} }
+  function dariSesi() { try { var x = sessionStorage.getItem('repodi_ksnap'); return x ? JSON.parse(x) : null; } catch (e) { return null; } }
+  async function muat() { var r = await R.call('keuSemua', {}, true); simpan(r.snap); }
+  async function tulis(action, payload) { var r = await R.call(action, payload, true); if (r.snap) simpan(r.snap); return r; }
+  var ctx = { data: D, write: tulis, rerender: tampil };
+
+  window.onRepodiLogout = function () { login('Sesi habis, silakan masuk lagi.'); };
+
+  function login(msg) {
+    root.innerHTML =
+      '<div class="login"><form class="box" id="lf">' +
+      '<div class="wordmark"><small>honor narasumber · keuangan</small><b>Repodi<i>.</i></b></div>' +
+      '<label class="f">Sandi keuangan<input type="password" id="pw" autocomplete="current-password" required></label>' +
+      (msg ? '<span class="pill warn" style="align-self:flex-start">' + esc(msg) + '</span>' : '') +
+      '<button class="btn" id="lb">Masuk</button>' +
+      '<span class="hint">Sandi didapat dari admin prodi. Made by M Versions</span></form></div>';
+    document.getElementById('pw').focus();
+    document.getElementById('lf').onsubmit = async function (e) {
+      e.preventDefault(); var b = document.getElementById('lb'); b.disabled = true; b.textContent = 'Memeriksa…';
+      try {
+        var r = await R.call('login', { password: document.getElementById('pw').value, peran: 'keuangan' });
+        R.store(R.TK, r.token); b.textContent = 'Memuat data…'; await muat(); tampil();
+      } catch (err) { R.toast(err.message, true); b.disabled = false; b.textContent = 'Masuk'; }
+    };
+  }
+
+  function rangka() {
+    if (document.getElementById('view')) return;
+    root.innerHTML = '<header class="kbar"><div class="deco2"></div><div class="brand"><span class="t"><small>HONOR NARASUMBER · FKIP UT</small><b>Repodi<i>.</i></b></span></div>' +
+      '<button type="button" class="btn ghost" id="lo">Keluar</button></header>' +
+      '<main class="kmain"><div class="wrap" id="view"></div></main>';
+    document.getElementById('lo').onclick = function () {
+      R.store(R.TK, null); SNAP = null; try { sessionStorage.removeItem('repodi_ksnap'); } catch (e) {} login();
+    };
+  }
+  function tampil() {
+    rangka();
+    try { window.Honor.render(document.getElementById('view'), ctx); }
+    catch (err) { document.getElementById('view').innerHTML = '<div class="empty">Gagal menampilkan: ' + esc(err.message) + '</div>'; }
+  }
+
+  async function mulai() {
+    if (!R.store(R.TK)) return login();
+    SNAP = dariSesi();
+    if (SNAP) { tampil(); muat().then(function () { if (!document.querySelector('.modal')) tampil(); }).catch(function () {}); return; }
+    rangka(); document.getElementById('view').innerHTML = '<div class="loading">Memuat data…</div>';
+    try { await muat(); tampil(); } catch (err) { if (R.store(R.TK)) document.getElementById('view').innerHTML = '<div class="empty">Gagal memuat: ' + esc(err.message) + '</div>'; }
+  }
+  mulai();
+})();
+</script>
+</body>
+</html>

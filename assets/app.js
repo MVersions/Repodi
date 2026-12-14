@@ -38,6 +38,7 @@
     beranda: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
     dosen: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
     pakar: '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>',
+    honor: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 10v4M18 10v4"/>',
     kegiatan: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     pengaturan: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'
   };
@@ -73,7 +74,7 @@
 
   /* ---------- shell ---------- */
   function shell(active, html) {
-    var items = [['beranda', 'Beranda'], ['dosen', 'Rekap Dosen'], ['pakar', 'Pakar & Narasumber'], ['kegiatan', 'Kegiatan'], ['pengaturan', 'Pengaturan']];
+    var items = [['beranda', 'Beranda'], ['dosen', 'Rekap Dosen'], ['pakar', 'Pakar & Narasumber'], ['kegiatan', 'Kegiatan'], ['honor', 'Honor'], ['pengaturan', 'Pengaturan']];
     var nav = items.map(function (i) { return '<a href="#' + i[0] + '" class="' + (active === i[0] ? 'on' : '') + '">' + svg(i[0]) + esc(i[1]) + '</a>'; }).join('');
     var bot = items.map(function (i) { return '<a href="#' + i[0] + '" class="' + (active === i[0] ? 'on' : '') + '">' + svg(i[0], 22) + esc(i[1].split(' ')[0]) + '</a>'; }).join('');
     root.innerHTML =
@@ -82,7 +83,7 @@
       '<nav class="nav" aria-label="Menu">' + nav + '</nav>' +
       '<div class="foot"><button id="lo">Keluar</button><span class="credit">Made by M Versions</span></div></aside>' +
       '<main class="main"><div class="wrap" id="view">' + html + '</div></main>' +
-      '<nav class="bottom" aria-label="Menu">' + bot + '</nav></div>';
+      '<nav class="bottom six" aria-label="Menu">' + bot + '</nav></div>';
     $('#lo').onclick = function () { R.store('repodi_token', null); S.data = null; try { sessionStorage.removeItem('repodi_snap'); } catch (e) {} renderLogin(); };
   }
   function hero(ic, k, title, sub, right) {
@@ -111,39 +112,8 @@
   function loading(active) { shell(active, '<div class="loading">Memuat data…</div>'); }
   function fail(err) { var v = $('#view'); if (v) v.innerHTML = '<div class="empty">Gagal memuat: ' + esc(err.message) + '</div>'; }
 
-  /* ---------- modal ---------- */
-  function modal(title, body, opts) {
-    opts = opts || {};
-    var m = document.createElement('div');
-    m.className = 'modal';
-    m.innerHTML = '<form class="box" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"' + (opts.wide ? ' style="max-width:860px"' : '') + '><h2>' + esc(title) + '</h2>' + body +
-      '<div class="acts">' + (opts.extra || '') + '<button type="button" class="btn sec" data-x>Tutup</button>' + (opts.submit ? '<button class="btn" data-ok>' + esc(opts.submit) + '</button>' : '') + '</div></form>';
-    var opener = document.activeElement;
-    document.body.appendChild(m);
-    var f = m.querySelector('form');
-    function close() { m.remove(); document.removeEventListener('keydown', onKey, true); if (opener && document.body.contains(opener)) opener.focus(); }
-    function onKey(e) {
-      if (!document.body.contains(m)) return document.removeEventListener('keydown', onKey, true);
-      if (e.key === 'Escape') { e.preventDefault(); close(); return; }
-      if (e.key !== 'Tab') return;
-      var fo = Array.prototype.filter.call(m.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select,textarea,[tabindex]:not([tabindex="-1"])'), function (x) { return x.offsetParent !== null; });
-      if (!fo.length) return;
-      var a = fo[0], z = fo[fo.length - 1];
-      if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
-      else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
-    }
-    document.addEventListener('keydown', onKey, true);
-    m.querySelector('[data-x]').onclick = close;
-    m.addEventListener('mousedown', function (e) { if (e.target === m) close(); });
-    f.onsubmit = async function (e) {
-      e.preventDefault(); if (!opts.onSubmit) return;
-      var b = m.querySelector('[data-ok]'); busy(b, true);
-      try { var keep = await opts.onSubmit(f, close); if (!keep) close(); } catch (err) { R.toast(err.message, true); } finally { busy(b, false); }
-    };
-    var first = f.querySelector('input,select,textarea'); if (first) first.focus();
-    if (opts.onOpen) opts.onOpen(f, close);
-    return { el: m, close: close };
-  }
+  /* ---------- modal (di api.js) ---------- */
+  var modal = R.modal;
   function val(f, n) { var el = f.elements[n]; return el ? el.value.trim() : ''; }
   function prodiOptions(sel) { var list = PRODI.slice(); if (sel && list.indexOf(sel) < 0) list.push(sel); return list.map(function (p) { return '<option' + (p === sel ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join(''); }
 
@@ -257,7 +227,8 @@
       var keg = D().kegiatan.filter(function (r) { return r.prodi === p; });
       var diff = (x.tutor != null && x.tutorSebelum != null) ? (x.tutor - x.tutorSebelum) : null;
       var chips = '<a class="chip" style="text-decoration:none" href="#beranda">Semua</a>' + chipList.map(function (q) { return '<a class="chip' + (q === p ? ' on' : '') + '" style="text-decoration:none" href="#prodi/' + esc(q) + '">' + esc(q) + '</a>'; }).join('');
-      $('#view').innerHTML = head(esc(PNAMA[p] || p) + ' (' + esc(p) + ')', 'Tutor, dosen, pakar, dan kegiatan prodi ' + esc(p), '', [['exPr', 'Export prodi ' + p]]) +
+      var kap = ((SET().prodi || []).filter(function (q) { return q.kode === p; })[0] || {}).kaprodi;
+      $('#view').innerHTML = head(esc(PNAMA[p] || p) + ' (' + esc(p) + ')', kap ? 'Kaprodi: <b style="color:var(--ink)">' + esc(kap) + '</b>' : 'Kaprodi belum diisi · <a href="#pengaturan">isi di Pengaturan</a>', '', [['exPr', 'Export prodi ' + p]]) +
         '<div class="chips">' + chips + '</div>' +
         '<div class="grid g-2" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">' +
         '<div class="card stat"><span class="badge">' + svg('dosen') + '</span><span class="hint">Dosen ' + esc(p) + '</span><span class="big">' + x.dosen + '</span><span class="hint">mengampu ' + x.mk + ' mata kuliah</span></div>' +
@@ -274,7 +245,7 @@
         if (!window.XLSX) return R.toast('Komponen Excel belum termuat, coba lagi', true);
         var ids = keg.map(function (k) { return k.id; });
         var wb = XLSX.utils.book_new();
-        [['Dosen', dosenRows(dosen)], ['Kegiatan', kegRows(keg)], ['Keterlibatan', libatRows(D().terlibat.filter(function (l) { return ids.indexOf(l.kegiatanId) >= 0; }))],
+        [['Prodi', [{ Kode: p, 'Nama prodi': PNAMA[p] || p, Kaprodi: kap || '' }]], ['Dosen', dosenRows(dosen)], ['Kegiatan', kegRows(keg)], ['Keterlibatan', libatRows(D().terlibat.filter(function (l) { return ids.indexOf(l.kegiatanId) >= 0; }))],
          ['Tutor', tutorRows().filter(function (r) { return r.Prodi === p; })]].forEach(function (s2) {
           XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(s2[1].length ? s2[1] : [{ Keterangan: 'Belum ada data' }]), s2[0]);
         });
@@ -433,7 +404,8 @@
     var PERAN = (SET().peran || ['Narasumber']).slice();
     var rows = terlibat.map(function (l) {
       var opts = (PERAN.indexOf(l.peran) < 0 ? PERAN.concat([l.peran]) : PERAN).map(function (p) { return '<option' + (p === l.peran ? ' selected' : '') + '>' + p + '</option>'; }).join('');
-      return '<div class="list-line"><span><b style="font-size:14px">' + esc(l.nama) + '</b><span class="hint" style="display:block">' + (l.tipe === 'dosen' ? 'Dosen' : 'Pakar/Narsum') + '</span></span>' +
+      return '<div class="list-line"><span><b style="font-size:14px">' + esc(l.nama) + '</b><span class="hint" style="display:block">' + (l.tipe === 'dosen' ? 'Dosen' : 'Pakar/Narsum') + ' · ' + esc(window.Honor.label(l)) +
+        ' · <button type="button" class="btn link" style="font-size:12px;padding:0;min-height:0" data-hon="' + esc(l.id) + '">' + (l.honor === 'Dibayar' ? 'Ubah' : 'Tandai dibayar') + '</button></span></span>' +
         '<span style="display:flex;gap:6px;align-items:center"><select aria-label="Peran" data-lp="' + esc(l.id) + '" style="width:auto;min-height:36px;padding:6px 8px;background:var(--soft);border:0;font-weight:600;color:var(--green-d)">' + opts + '</select>' +
         '<button class="btn danger" style="min-height:36px;padding:6px 10px" data-lx="' + esc(l.id) + '" aria-label="Hapus dari kegiatan">×</button></span></div>';
     }).join('');
@@ -454,6 +426,7 @@
     $('#edK').onclick = function () { kegModal(k); };
     $('#cpK').onclick = function () { copy(link('presensi.html?k=' + encodeURIComponent(k.id)), 'Link presensi disalin'); };
     $('#addL').onclick = function () { libatModal(k); };
+    document.querySelectorAll('[data-hon]').forEach(function (b) { b.onclick = function () { window.Honor.bayar(b.getAttribute('data-hon'), honorCtx); }; });
     document.querySelectorAll('[data-lp]').forEach(function (s) {
       s.onchange = async function () {
         var l = terlibat.filter(function (x) { return x.id === s.getAttribute('data-lp'); })[0];
@@ -525,6 +498,13 @@
     } catch (err) { R.toast(err.message, true); }
   }
 
+  /* ---------- HONOR (modul bersama di honor.js) ---------- */
+  var honorCtx = { data: function () { return D(); }, write: write, rerender: function () { render(); } };
+  function viewHonor() {
+    shell('honor', '');
+    try { window.Honor.render($('#view'), honorCtx); } catch (err) { fail(err); }
+  }
+
   /* ---------- PENGATURAN ---------- */
   async function simpanSet(kunci, nilai, msg) {
     try { await write('pengaturanSave', { kunci: kunci, nilai: nilai }); R.toast(msg || 'Pengaturan disimpan'); viewPengaturan(); }
@@ -547,7 +527,8 @@
       head('Pengaturan', 'Prodi, daftar pilihan, setelan awal, dan akun admin') +
       '<div class="card" style="gap:12px"><div class="row top"><div><h3>Prodi</h3><span class="hint">Prodi nonaktif disembunyikan dari pilihan dan Beranda, tetapi datanya tetap tersimpan.</span></div><button class="btn" id="addPr">+ Tambah prodi</button></div>' +
       pr.map(function (x, i) {
-        return '<div class="list-line"><span><b style="font-size:14px">' + esc(x.kode) + '</b> <span class="hint">· ' + esc(x.nama) + '</span></span>' +
+        return '<div class="list-line"><span><b style="font-size:14px">' + esc(x.kode) + '</b> <span class="hint">· ' + esc(x.nama) + '</span>' +
+          '<span class="hint" style="display:block">' + (x.kaprodi ? 'Kaprodi: ' + esc(x.kaprodi) : '<span style="color:var(--amber-ink)">Kaprodi belum diisi</span>') + '</span></span>' +
           '<span style="display:flex;gap:8px;align-items:center"><span class="pill ' + (x.aktif ? 'ok' : 'grey') + '">' + (x.aktif ? 'Aktif' : 'Nonaktif') + '</span>' +
           '<button class="btn sec" style="min-height:36px;padding:6px 12px" data-pr="' + i + '">Edit</button></span></div>';
       }).join('') + '</div>' +
@@ -564,7 +545,21 @@
       '<div class="grid g-2">' +
       '<form class="card" id="fNama" style="gap:12px"><div><h3>Nama sapaan</h3><span class="hint">Muncul di Beranda: "Halo, …"</span></div><label class="f">Nama<input name="nama" value="' + esc(st.namaAdmin || '') + '" maxlength="40"></label><button class="btn" style="align-self:flex-start">Simpan nama</button></form>' +
       '<div class="card" style="gap:12px"><div><h3>Password admin</h3><span class="hint">Ganti secara berkala. Minimal 8 karakter.</span></div><button class="btn sec" id="gp" style="align-self:flex-start">Ganti password</button></div>' +
-      '</div>');
+      '</div>' +
+      '<div class="card" style="gap:12px"><div class="row top"><div><h3>Akses keuangan &amp; kaprodi</h3><span class="hint">Satu sandi bersama untuk halaman honor. Mereka bisa melihat data narasumber/pakar (termasuk NIK dan rekening), menandai honor dibayar, dan upload bukti. Mereka tidak bisa mengubah data lain.</span></div>' +
+      '<span class="pill ' + (D().keuanganAktif ? 'ok' : 'grey') + '">' + (D().keuanganAktif ? 'Aktif' : 'Belum aktif') + '</span></div>' +
+      '<div class="frow" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="skSet">' + (D().keuanganAktif ? 'Ganti sandi keuangan' : 'Buat sandi keuangan') + '</button>' +
+      '<button class="btn sec" id="skLink">Salin link halaman keuangan</button>' +
+      (D().keuanganAktif ? '<button class="btn danger" id="skOff">Matikan akses</button>' : '') + '</div>' +
+      '<span class="hint">Mengganti sandi atau mematikan akses langsung mengeluarkan semua yang sedang login di halaman keuangan.</span></div>');
+    $('#skSet').onclick = sandiKeuangan;
+    $('#skLink').onclick = function () { copy(link('keuangan.html'), 'Link halaman keuangan disalin'); };
+    var off = $('#skOff');
+    if (off) off.onclick = async function () {
+      if (!confirm('Matikan akses keuangan? Halaman keuangan tidak bisa dibuka sampai sandi baru dibuat.')) return;
+      off.disabled = true;
+      try { await R.call('sandiKeuangan', { matikan: true }, true); await refresh(); R.toast('Akses keuangan dimatikan'); viewPengaturan(); } catch (err) { off.disabled = false; R.toast(err.message, true); }
+    };
     $('#gp').onclick = gantiPassword;
     document.querySelectorAll('[data-rm]').forEach(function (b) {
       b.onclick = function () {
@@ -584,6 +579,12 @@
     $('#addPr').onclick = function () { prodiModal(-1); };
     document.querySelectorAll('[data-pr]').forEach(function (b) { b.onclick = function () { prodiModal(+b.getAttribute('data-pr')); }; });
   }
+  function sandiKeuangan() {
+    modal(D().keuanganAktif ? 'Ganti sandi keuangan' : 'Buat sandi keuangan',
+      '<label class="f">Sandi keuangan (min. 8 karakter)<input type="password" name="baru" minlength="8" required autocomplete="new-password"></label>' +
+      '<span class="hint">Harus beda dengan password admin. Bagikan sandi ini hanya ke keuangan dan kaprodi, jangan di grup umum.</span>',
+      { submit: 'Simpan', onSubmit: async function (f) { await R.call('sandiKeuangan', { baru: val(f, 'baru') }, true); await refresh(); R.toast('Sandi keuangan disimpan'); viewPengaturan(); } });
+  }
   function prodiModal(i) {
     var arr = (SET().prodi || []).map(function (x) { return Object.assign({}, x); });
     var x = i >= 0 ? arr[i] : { kode: '', nama: '', aktif: true };
@@ -591,9 +592,10 @@
       '<label class="f">Kode singkat *<input name="kode" value="' + esc(x.kode) + '"' + (i >= 0 ? ' readonly style="background:#EEF4F0"' : ' required placeholder="mis. PBI"') + '>' +
       '<span class="hint">' + (i >= 0 ? 'Kode tidak bisa diganti karena sudah dipakai di data dosen, kegiatan, dan tutor.' : 'Singkat dan tanpa spasi. Tidak bisa diganti setelah disimpan.') + '</span></label>' +
       '<label class="f">Nama lengkap *<input name="nama" value="' + esc(x.nama) + '" required placeholder="mis. Pendidikan Bahasa Inggris"></label>' +
+      '<label class="f">Nama kaprodi (dengan gelar)<input name="kaprodi" value="' + esc(x.kaprodi || '') + '" placeholder="mis. Dr. Nama Kaprodi, M.Pd."></label>' +
       '<label class="f" style="flex-direction:row;align-items:center;gap:10px"><input type="checkbox" name="aktif"' + (x.aktif ? ' checked' : '') + ' style="width:20px;min-height:20px;accent-color:var(--green)">Prodi aktif</label>',
       { submit: 'Simpan', onSubmit: async function (f) {
-        var nx = { kode: val(f, 'kode'), nama: val(f, 'nama'), aktif: f.elements.aktif.checked };
+        var nx = { kode: val(f, 'kode'), nama: val(f, 'nama'), kaprodi: val(f, 'kaprodi'), aktif: f.elements.aktif.checked };
         if (i >= 0) arr[i] = nx; else arr.push(nx);
         await write('pengaturanSave', { kunci: 'prodi', nilai: arr }); R.toast('Prodi disimpan'); viewPengaturan();
       } });
@@ -706,6 +708,7 @@
     if (h[0] === 'kegiatan') return viewKegiatan(h[1] ? decodeURIComponent(h[1]) : null);
     if (h[0] === 'prodi' && h[1]) return viewProdi(decodeURIComponent(h[1]));
     if (h[0] === 'pengaturan') return viewPengaturan();
+    if (h[0] === 'honor') return viewHonor();
     return viewBeranda();
   }
   async function route() {
@@ -715,7 +718,7 @@
     if (!S.data) { var cached = fromSession(); if (cached && cached.pengaturan) { useSnap(cached); S.at = 0; } }
     if (!S.data) {
       var a = (location.hash || '#beranda').slice(1).split('/')[0];
-      loading(['dosen', 'pakar', 'kegiatan', 'pengaturan'].indexOf(a) >= 0 ? a : 'beranda');
+      loading(['dosen', 'pakar', 'kegiatan', 'honor', 'pengaturan'].indexOf(a) >= 0 ? a : 'beranda');
       try { await refresh(); } catch (err) { return fail(err); }
     }
     render();

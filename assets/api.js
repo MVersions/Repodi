@@ -1,17 +1,18 @@
 // Repodi — penghubung ke Apps Script. Made by M Versions.
 (function () {
   var C = window.REPODI_CONFIG || {};
+  var TK = window.REPODI_TOKEN_KEY || 'repodi_token'; // halaman keuangan pakai kunci sendiri
   function store(k, v) {
     try { if (v === undefined) return sessionStorage.getItem(k); if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) { return null; }
   }
   async function call(action, payload, withToken) {
     if (!C.API_URL || C.API_URL.indexOf('http') !== 0) throw new Error('API_URL belum diisi di assets/config.js');
     var body = Object.assign({ action: action }, payload || {});
-    if (withToken) body.token = store('repodi_token');
+    if (withToken) body.token = store(TK);
     var res = await fetch(C.API_URL, { method: 'POST', body: JSON.stringify(body) }); // text/plain: tanpa preflight
     var json;
     try { json = await res.json(); } catch (e) { throw new Error('Server tidak merespons dengan benar. Cek URL Web App.'); }
-    if (json && json.auth === false) { store('repodi_token', null); if (window.onRepodiLogout) window.onRepodiLogout(); }
+    if (json && json.auth === false) { store(TK, null); if (window.onRepodiLogout) window.onRepodiLogout(); }
     if (!json.ok) throw new Error(json.error || 'Gagal.');
     return json;
   }
@@ -71,11 +72,44 @@
       if (!form.querySelector('[aria-invalid]')) { var box = form.querySelector('.formerr'); if (box) box.classList.add('hidden'); }
     });
   }
+  // Jendela pop-up: Esc menutup, Tab berputar di dalam, fokus kembali ke tombol pembuka.
+  function modal(title, body, opts) {
+    opts = opts || {};
+    var m = document.createElement('div');
+    m.className = 'modal';
+    m.innerHTML = '<form class="box" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"' + (opts.wide ? ' style="max-width:860px"' : '') + '><h2>' + esc(title) + '</h2>' + body +
+      '<div class="acts">' + (opts.extra || '') + '<button type="button" class="btn sec" data-x>Tutup</button>' + (opts.submit ? '<button class="btn" data-ok>' + esc(opts.submit) + '</button>' : '') + '</div></form>';
+    var opener = document.activeElement;
+    document.body.appendChild(m);
+    var f = m.querySelector('form');
+    function close() { m.remove(); document.removeEventListener('keydown', onKey, true); if (opener && document.body.contains(opener)) opener.focus(); }
+    function onKey(e) {
+      if (!document.body.contains(m)) return document.removeEventListener('keydown', onKey, true);
+      if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+      if (e.key !== 'Tab') return;
+      var fo = Array.prototype.filter.call(m.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select,textarea,[tabindex]:not([tabindex="-1"])'), function (x) { return x.offsetParent !== null; });
+      if (!fo.length) return;
+      var a = fo[0], z = fo[fo.length - 1];
+      if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
+      else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+    }
+    document.addEventListener('keydown', onKey, true);
+    m.querySelector('[data-x]').onclick = close;
+    m.addEventListener('mousedown', function (e) { if (e.target === m) close(); });
+    f.onsubmit = async function (e) {
+      e.preventDefault(); if (!opts.onSubmit) return;
+      var b = m.querySelector('[data-ok]'); if (b) b.disabled = true;
+      try { var keep = await opts.onSubmit(f, close); if (!keep) close(); } catch (err) { toast(err.message, true); } finally { if (b) b.disabled = false; }
+    };
+    var first = f.querySelector('input,select,textarea'); if (first) first.focus();
+    if (opts.onOpen) opts.onOpen(f, close);
+    return { el: m, close: close };
+  }
   var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   function waktu(s) {
     var m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(s || '');
     if (!m) return s || '';
     return (+m[3]) + ' ' + BULAN[+m[2] - 1] + ' ' + m[1] + (m[4] ? ', ' + m[4] + '.' + m[5] : '');
   }
-  window.Repodi = { waktu: waktu, showErrors: showErrors, clearErrors: clearErrors, watchErrors: watchErrors, EMAIL: EMAIL, call: call, esc: esc, toast: toast, tgl: tgl, store: store, BULAN: BULAN, C: C };
+  window.Repodi = { TK: TK, modal: modal, waktu: waktu, showErrors: showErrors, clearErrors: clearErrors, watchErrors: watchErrors, EMAIL: EMAIL, call: call, esc: esc, toast: toast, tgl: tgl, store: store, BULAN: BULAN, C: C };
 })();
