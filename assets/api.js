@@ -6,12 +6,16 @@
     try { if (v === undefined) return sessionStorage.getItem(k); if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) { return null; }
   }
   async function call(action, payload, withToken) {
-    if (!C.API_URL || C.API_URL.indexOf('http') !== 0) throw new Error('API_URL belum diisi di assets/config.js');
     var body = Object.assign({ action: action }, payload || {});
     if (withToken) body.token = store(TK);
-    var res = await fetch(C.API_URL, { method: 'POST', body: JSON.stringify(body) }); // text/plain: tanpa preflight
     var json;
-    try { json = await res.json(); } catch (e) { throw new Error('Server tidak merespons dengan benar. Cek URL Web App.'); }
+    if (window.RepodiDemo && window.RepodiDemo.aktif) {
+      json = await window.RepodiDemo.call(body); // mode demo: data contoh di browser
+    } else {
+      if (!C.API_URL || C.API_URL.indexOf('http') !== 0) throw new Error('API_URL belum diisi di assets/config.js');
+      var res = await fetch(C.API_URL, { method: 'POST', body: JSON.stringify(body) }); // text/plain: tanpa preflight
+      try { json = await res.json(); } catch (e) { throw new Error('Server tidak merespons dengan benar. Cek URL Web App.'); }
+    }
     if (json && json.auth === false) { store(TK, null); if (window.onRepodiLogout) window.onRepodiLogout(); }
     if (!json.ok) throw new Error(json.error || 'Gagal.');
     return json;

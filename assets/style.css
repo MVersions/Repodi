@@ -101,7 +101,8 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:60
 .mini small{font-size:12px;color:#fff}
 .mini b{font-size:22px}
 .alert{text-decoration:none;color:var(--ink);background:var(--amber-soft);border-radius:14px;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;font-weight:600}
-.alert b{color:var(--amber-ink)}
+.alert b{color:var(--amber-ink);white-space:nowrap}
+.alert{gap:12px}
 .keg{text-decoration:none;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 16px 12px 12px;display:flex;justify-content:space-between;align-items:center;gap:12px;cursor:pointer}
 .keg.sel{border:2px solid var(--green)}
 .date{width:48px;height:52px;border-radius:12px;background:var(--green);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none}
