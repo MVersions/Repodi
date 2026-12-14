@@ -72,5 +72,10 @@
     });
   }
   var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  window.Repodi = { showErrors: showErrors, clearErrors: clearErrors, watchErrors: watchErrors, EMAIL: EMAIL, call: call, esc: esc, toast: toast, tgl: tgl, store: store, BULAN: BULAN, C: C };
+  function waktu(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(s || '');
+    if (!m) return s || '';
+    return (+m[3]) + ' ' + BULAN[+m[2] - 1] + ' ' + m[1] + (m[4] ? ', ' + m[4] + '.' + m[5] : '');
+  }
+  window.Repodi = { waktu: waktu, showErrors: showErrors, clearErrors: clearErrors, watchErrors: watchErrors, EMAIL: EMAIL, call: call, esc: esc, toast: toast, tgl: tgl, store: store, BULAN: BULAN, C: C };
 })();

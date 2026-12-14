@@ -7,8 +7,8 @@
 <meta name="robots" content="noindex, nofollow">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="assets/style.css?v=7">
-<link rel="stylesheet" href="assets/form.css?v=7">
+<link rel="stylesheet" href="assets/style.css?v=8">
+<link rel="stylesheet" href="assets/form.css?v=8">
 </head>
 <body>
 <div class="intro-page" id="intro">
@@ -41,7 +41,7 @@
     </div>
     <div class="txt">
       <div><small>FKIP Universitas Terbuka</small><h1>Data<br>Narasumber<i>.</i></h1></div>
-      <button type="button" class="btn" id="mulai">Isi form →</button>
+      <button type="button" class="btn" id="mulai">Isi form</button>
     </div>
   </div>
 </div>
@@ -52,11 +52,6 @@
   <div class="fs-top">
     <span class="fk">FKIP UNIVERSITAS TERBUKA</span>
     <h1>Data Narasumber &amp; Pakar</h1>
-  </div>
-  <div class="steps">
-    <div><span class="n on">1</span><span><b>Cek email</b><small>Data lama muncul otomatis</small></span></div>
-    <div><span class="n">2</span><span><b>Data diri &amp; CV</b><small>Nama, NIK, institusi, keahlian</small></span></div>
-    <div><span class="n">3</span><span><b>Data rekening</b><small>Untuk keperluan pembayaran</small></span></div>
   </div>
   <div class="privacy"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#E8A33D" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Data hanya dipakai untuk kegiatan FKIP UT dan hanya bisa dilihat admin.</span></div>
 </aside>
@@ -84,7 +79,7 @@
   </section>
 
   <div class="formerr hidden" role="alert" tabindex="-1"></div>
-  <div class="fsubmit"><span class="hint">Kolom bertanda * wajib diisi.</span><button class="btn big-btn" id="kirim">Kirim data →</button></div>
+  <div class="fsubmit"><span class="hint">Kolom bertanda * wajib diisi.</span><button class="btn big-btn" id="kirim">Kirim data</button></div>
 </form>
 
 <div class="fmain hidden" id="done">
@@ -96,8 +91,8 @@
 </div>
 </div>
 </div>
-<script src="assets/config.js?v=7"></script>
-<script src="assets/api.js?v=7"></script>
+<script src="assets/config.js?v=8"></script>
+<script src="assets/api.js?v=8"></script>
 <script>
 (function () {
   var R = window.Repodi, f = document.getElementById('f'), saved = {};
@@ -160,7 +155,7 @@
     } catch (er) {
       var k = Object.keys(KOLOM).filter(function (x) { return er.message.indexOf(x) === 0 || er.message.indexOf(x) >= 0; })[0], o = {};
       if (k) { o[KOLOM[k]] = er.message; R.showErrors(f, o); } else R.showErrors(f, {}, 'Data belum terkirim: ' + er.message + ' Coba kirim lagi.');
-      b.disabled = false; b.textContent = 'Kirim data →';
+      b.disabled = false; b.textContent = 'Kirim data';
     }
   };
 })();

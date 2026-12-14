@@ -7,8 +7,8 @@
 <meta name="robots" content="noindex, nofollow">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="assets/style.css?v=7">
-<link rel="stylesheet" href="assets/form.css?v=7">
+<link rel="stylesheet" href="assets/style.css?v=8">
+<link rel="stylesheet" href="assets/form.css?v=8">
 </head>
 <body>
 <div class="fpage">
@@ -42,7 +42,7 @@
     <div class="subbox g2 hidden" id="mhs"><label class="f">NIM *<input name="nim" inputmode="numeric" placeholder="NIM"></label><label class="f">Prodi *<input name="prodi" placeholder="mis. Teknologi Pendidikan"></label></div>
   </section>
   <div class="formerr hidden" role="alert" tabindex="-1"></div>
-  <div class="fsubmit"><span class="hint">Kolom bertanda * wajib diisi.</span><button class="btn big-btn" id="kirim">Kirim presensi →</button></div>
+  <div class="fsubmit"><span class="hint">Kolom bertanda * wajib diisi.</span><button class="btn big-btn" id="kirim">Kirim presensi</button></div>
 </form>
 
 <div class="fmain hidden" id="done">
@@ -54,8 +54,8 @@
 </div>
 </div>
 </div>
-<script src="assets/config.js?v=7"></script>
-<script src="assets/api.js?v=7"></script>
+<script src="assets/config.js?v=8"></script>
+<script src="assets/api.js?v=8"></script>
 <script>
 (function () {
   var R = window.Repodi, f = document.getElementById('f');
@@ -104,7 +104,7 @@
       f.classList.add('hidden'); $('done').classList.remove('hidden'); window.scrollTo(0, 0);
     } catch (er) {
       R.showErrors(f, {}, 'Presensi belum terkirim: ' + er.message);
-      b.disabled = false; b.textContent = 'Kirim presensi →';
+      b.disabled = false; b.textContent = 'Kirim presensi';
     }
   };
   load();
