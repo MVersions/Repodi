@@ -155,6 +155,17 @@
     XLSX.writeFile(wb, name + '.xlsx');
   }
 
+  /* ---------- warna prodi ---------- */
+  var PCOL = [['#266C4E', '#E3F0E9'], ['#9A5B00', '#FCEFD6'], ['#1F5F8B', '#E4EEF7'], ['#6B3FA0', '#F0E9F8'], ['#0F6E6E', '#DFF1F0'], ['#8A3B12', '#FBE9E0']];
+  function pc(p) { var all = (SET().prodi || []).map(function (x) { return x.kode; }); var i = all.indexOf(p); return PCOL[(i < 0 ? 0 : i) % PCOL.length]; }
+  function pdot(p) { return '<i class="pdot" style="background:' + pc(p)[0] + '"></i>'; }
+  function ptag(p) { var c = pc(p); return '<span class="ptag" style="color:' + c[0] + ';background:' + c[1] + '">' + esc(p) + '</span>'; }
+  function kegRow(k) {
+    var p = (k.tanggal || '').split('-');
+    return '<div class="lrow" data-k="' + esc(k.id) + '" role="link" tabindex="0"><span class="date"><b>' + (+p[2] || '?') + '</b><small>' + esc((R.BULAN[+p[1] - 1] || '').toUpperCase()) + '</small></span>' +
+      '<span class="lmain"><b>' + esc(k.judul) + '</b><span class="lmeta">' + ptag(k.prodi) + '<span>' + (k.jumlahPresensi ? k.jumlahPresensi + ' presensi' : 'Belum ada presensi') + '</span></span></span>' + pillStatus(k.statusPresensi) + '</div>';
+  }
+
   /* ---------- BERANDA ---------- */
   function viewBeranda() {
     shell('beranda', '');
@@ -162,19 +173,21 @@
       var d = D().dash;
       var tot = 0, adaTutor = false;
       PRODI.forEach(function (p) { if (d.prodi[p].tutor != null) { tot += d.prodi[p].tutor; adaTutor = true; } });
-      var chips = '<button class="chip on">Semua</button>' + PRODI.map(function (p) { return '<a class="chip" style="text-decoration:none" href="#prodi/' + esc(p) + '">' + esc(p) + '</a>'; }).join('');
-      var html = hero('beranda', 'FKIP UT · Admin akademik', 'Halo, ' + esc(SET().namaAdmin || 'Admin'), 'Ringkasan data ' + PRODI.length + ' prodi: ' + PRODI.map(esc).join(', ') + ' · diperbarui ' + esc(R.waktu(D().waktu)), '<div class="chips">' + chips + '</div><button class="btn sec" id="exAll">Export semua data</button>') +
-        '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">' +
-        '<a class="card stat" href="#dosen"><span class="badge">' + svg('dosen') + '</span><span class="hint" style="margin-top:6px">Dosen</span><span class="big">' + d.totalDosen + '</span><span class="hint">' + PRODI.map(function (p) { return esc(p) + ' ' + d.prodi[p].dosen; }).join(' · ') + '</span></a>' +
-        '<a class="card stat" href="#pakar"><span class="badge">' + svg('pakar') + '</span><span class="hint" style="margin-top:6px">Pakar/Narsum</span><span class="big">' + d.pakarVerif + '</span><span class="hint">terverifikasi</span></a>' +
-        '<div class="card stat"><span class="badge">' + svg('dosen') + '</span><span class="hint" style="margin-top:6px">Tutor' + (d.masa ? ' · masa ' + esc(d.masa) : '') + '</span><span class="big">' + (adaTutor ? tot : '–') + '</span>' +
-        '<span class="hint">' + (adaTutor ? PRODI.map(function (p) { var v = d.prodi[p].tutor; return esc(p) + ' ' + (v == null ? '–' : v); }).join(' · ') : 'Belum ada data') + '</span>' +
-        '<details class="more" style="align-self:flex-start;margin-top:6px"><summary class="btn link">Kelola data tutor</summary><div class="menu" style="left:0;right:auto">' +
+      var now = new Date(), today = now.getFullYear() + '-' + ('0' + (now.getMonth() + 1)).slice(-2) + '-' + ('0' + now.getDate()).slice(-2);
+      var chips = '<button class="chip on">Semua</button>' + PRODI.map(function (p) { return '<a class="chip" style="text-decoration:none" href="#prodi/' + esc(p) + '">' + pdot(p) + esc(p) + '</a>'; }).join('');
+      var rinci = function (f) { return PRODI.map(function (p) { var v = f(p); return '<span>' + pdot(p) + esc(p) + ' ' + (v == null ? '–' : v) + '</span>'; }).join(''); };
+      var html = hero('beranda', R.tgl(today, true), 'Halo, ' + esc(SET().namaAdmin || 'Admin'), 'Data diperbarui ' + esc(R.waktu(D().waktu)),
+        '<div class="chips">' + chips + '</div><button class="btn sec" id="exAll">Export semua data</button>') +
+        '<div class="card statpanel">' +
+        '<a class="sp" href="#dosen"><span class="sl">Dosen</span><span class="sn g">' + d.totalDosen + '</span><span class="srow">' + rinci(function (p) { return d.prodi[p].dosen; }) + '</span></a>' +
+        '<a class="sp" href="#pakar"><span class="sl">Pakar &amp; narasumber</span><span class="sn g">' + d.pakarVerif + '</span><span class="srow"><span>terverifikasi' + (d.pakarMenunggu ? ' · <b style="color:var(--amber-ink)">' + d.pakarMenunggu + ' menunggu</b>' : '') + '</span></span></a>' +
+        '<div class="sp"><span class="sl">Tutor' + (d.masa ? ' · masa ' + esc(d.masa) : '') + '</span><span class="sn">' + (adaTutor ? tot : '–') + '</span><span class="srow">' + (adaTutor ? rinci(function (p) { return d.prodi[p].tutor; }) : '<span>Belum ada data</span>') + '</span>' +
+        '<details class="more" style="align-self:flex-start"><summary class="btn link">Kelola</summary><div class="menu" style="left:0;right:auto">' +
         '<button type="button" id="tutorBtn">Input jumlah tutor</button><button type="button" id="imT">Import Excel</button><button type="button" id="exT">Export tutor</button></div></details></div>' +
         '</div>' +
         (d.pakarMenunggu ? '<a class="alert" href="#pakar"><span>' + d.pakarMenunggu + ' data pakar menunggu verifikasi</span><b>Cek sekarang</b></a>' : '') +
-        '<div style="display:flex;flex-direction:column;gap:10px"><div class="row"><b style="font-size:15px">Kegiatan terbaru</b><a href="#kegiatan" style="font-weight:700;font-size:13px">Semua kegiatan →</a></div>' +
-        (d.kegiatan.length ? '<div class="grid g-2">' + d.kegiatan.map(kegItem).join('') + '</div>' : '<div class="empty">Belum ada kegiatan. Tambahkan di menu Kegiatan.</div>') + '</div>';
+        '<div style="display:flex;flex-direction:column;gap:10px"><div class="row"><b style="font-size:16px">Kegiatan terbaru</b><a href="#kegiatan" style="font-weight:700;font-size:13px">Semua kegiatan →</a></div>' +
+        (d.kegiatan.length ? '<div class="card listpanel">' + d.kegiatan.map(function (k) { return kegRow(k); }).join('') + '</div>' : '<div class="empty">Belum ada kegiatan. Tambahkan di menu Kegiatan.</div>') + '</div>';
       $('#view').innerHTML = html;
       $('#tutorBtn').onclick = function () { tutorModal(d); };
       $('#exT').onclick = function () { exportXlsx('Jumlah Tutor', tutorRows()); };
@@ -214,7 +227,7 @@
   function kegItem(k, sel) {
     var p = (k.tanggal || '').split('-');
     return '<div class="keg' + (sel ? ' sel' : '') + '" data-k="' + esc(k.id) + '" role="link" tabindex="0"><span class="who"><span class="date"><b>' + (+p[2] || '?') + '</b><small>' + esc((R.BULAN[+p[1] - 1] || '').toUpperCase()) + '</small></span>' +
-      '<span><b style="font-size:14px">' + esc(k.judul) + '</b><span class="hint" style="display:block">' + esc(k.prodi) + ' · ' + esc(R.tgl(k.tanggal)) + ' · ' + (k.jumlahPresensi || 0) + ' presensi</span></span></span>' + pillStatus(k.statusPresensi) + '</div>';
+      '<span><b style="font-size:14px">' + esc(k.judul) + '</b><span class="lmeta" style="margin-top:4px">' + ptag(k.prodi) + '<span>' + (k.jumlahPresensi || 0) + ' presensi</span></span></span></span>' + pillStatus(k.statusPresensi) + '</div>';
   }
   function bindKegLinks() {
     document.querySelectorAll('[data-k]').forEach(function (el) {
@@ -278,19 +291,24 @@
       return (S.dosenProdi === 'Semua' || r.prodi === S.dosenProdi) &&
         (!q || (r.nama + ' ' + r.nip + ' ' + r.mk).toLowerCase().indexOf(q) >= 0);
     });
-    var chips = ['Semua'].concat(PRODI).map(function (p) { return '<button class="chip' + (S.dosenProdi === p ? ' on' : '') + '" data-p="' + esc(p) + '">' + esc(p) + '</button>'; }).join('');
-    var cards = list.map(function (r) {
-      var mk = String(r.mk || '').split(',').map(function (s) { return s.trim(); }).filter(String);
-      return '<div class="card"><div class="row top"><span class="who"><span class="av">' + initial(r.nama) + '</span><span><b>' + esc(r.nama) + '</b><span>NIP ' + esc(r.nip || '-') + ' · ' + esc(r.prodi) + '</span></span></span>' +
-        '<button class="btn sec" style="min-height:36px;padding:6px 12px" data-ed="' + esc(r.id) + '">Edit</button></div>' +
-        '<div class="chips" style="gap:6px">' + (mk.length ? mk.map(function (m) { return '<span class="tag">' + esc(m) + '</span>'; }).join('') : '<span class="hint">Belum ada mata kuliah</span>') + '</div>' +
-        '<span class="hint" style="font-size:12px">Diubah ' + esc(R.waktu(r.diubah)) + '</span></div>';
-    }).join('');
+    var chips = ['Semua'].concat(PRODI).map(function (p) { return '<button class="chip' + (S.dosenProdi === p ? ' on' : '') + '" data-p="' + esc(p) + '">' + (p === 'Semua' ? '' : pdot(p)) + esc(p) + '</button>'; }).join('');
+    var avp = function (r) { var c = pc(r.prodi); return '<span class="av" style="width:34px;height:34px;font-size:13px;background:' + c[1] + ';color:' + c[0] + '">' + initial(r.nama) + '</span>'; };
+    var mkText = function (r) { return esc(String(r.mk || '').split(',').map(function (x) { return x.trim(); }).filter(String).join(', ')) || '<span class="hint">Belum ada</span>'; };
+    var table = '<div class="card tpanel only-wide"><div class="tscroll" style="border:0;border-radius:0"><table class="t dt"><thead><tr><th>Nama</th><th>NIP</th><th>Prodi</th><th>Mata kuliah diampu</th><th>Diubah</th><th><span class="sr">Aksi</span></th></tr></thead><tbody>' +
+      list.map(function (r) {
+        return '<tr><td><span class="who">' + avp(r) + '<b style="font-size:14px">' + esc(r.nama) + '</b></span></td><td class="num">' + esc(r.nip || '-') + '</td><td>' + ptag(r.prodi) + '</td><td>' + mkText(r) + '</td><td style="white-space:nowrap;color:var(--muted)">' + esc(R.waktu(r.diubah).split(',')[0]) + '</td>' +
+          '<td style="text-align:right"><button class="btn link" data-ed="' + esc(r.id) + '" aria-label="Edit ' + esc(r.nama) + '">Edit</button></td></tr>';
+      }).join('') + '</tbody></table></div></div>';
+    var plist = '<div class="card listpanel only-narrow">' + list.map(function (r) {
+      return '<div class="lrow" style="cursor:default">' + avp(r) + '<span class="lmain"><b>' + esc(r.nama) + '</b><span class="lmeta">' + ptag(r.prodi) + '<span>' + esc(r.nip || 'NIP belum diisi') + '</span></span><span style="font-size:13px;color:var(--muted)">' + mkText(r) + '</span></span>' +
+        '<button class="btn link" data-ed="' + esc(r.id) + '" aria-label="Edit ' + esc(r.nama) + '">Edit</button></div>';
+    }).join('') + '</div>';
+    var cards = table + plist;
     shell('dosen',
       head('Rekap Dosen', all.length + ' dosen di ' + PRODI.length + ' prodi', '<button class="btn" id="addD">+ Dosen</button>', [['imD', 'Import Excel'], ['exD', 'Export Excel']]) +
       '<div class="toolbar"><label class="f search">Cari nama, NIP, atau mata kuliah<input type="search" id="qD" value="' + esc(S.dosenQ) + '" placeholder="Ketik di sini…"></label><div class="chips" id="pD">' + chips + '</div></div>' +
       '<span class="hint">' + list.length + ' dosen' + (S.dosenProdi !== 'Semua' ? ' · Prodi ' + esc(S.dosenProdi) : '') + '</span>' +
-      (list.length ? '<div class="grid g-auto">' + cards + '</div>' : '<div class="empty">Belum ada data dosen' + (q ? ' yang cocok' : '') + '.</div>'));
+      (list.length ? cards : '<div class="empty">Belum ada data dosen' + (q ? ' yang cocok' : '') + '.</div>'));
     var qi = $('#qD');
     qi.oninput = function () { S.dosenQ = qi.value; var pos = qi.selectionStart; viewDosen(false); var n = $('#qD'); n.focus(); n.setSelectionRange(pos, pos); };
     document.querySelectorAll('#pD [data-p]').forEach(function (b) { b.onclick = function () { S.dosenProdi = b.getAttribute('data-p'); viewDosen(false); }; });
